@@ -1,0 +1,17 @@
+{
+  "name": "Puzzleregal",
+  "short_name": "Puzzleregal",
+  "description": "Puzzle-Katalog, Regale, Ausleihe und Zeiten für unsere Puzzle-Gruppe",
+  "lang": "de-CH",
+  "start_url": "./#/",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "background_color": "#16232f",
+  "theme_color": "#16232f",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
