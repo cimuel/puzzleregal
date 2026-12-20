@@ -1,0 +1,9 @@
+node_modules
+dist
+.env.local
+.env*.local
+*.log
+.DS_Store
+# Datenbank-Exporte enthalten Namen und gehören nie in dieses (öffentliche) Repository
+backups/
+*.dump

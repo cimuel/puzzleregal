@@ -43,3 +43,13 @@ Einen Versuch kannst du in der Liste beim Puzzle bearbeiten oder löschen.
 
 ## Deine Daten
 **Mein Profil, Meine Zeiten exportieren** lädt alle deine Versuche als CSV-Datei (für Excel).
+
+
+## Puzzleregal wie eine App aufs Handy holen
+
+Das ist keine Store-App, sondern eine Verknüpfung auf dem Startbildschirm. Sie öffnet das Puzzleregal ohne Adressleiste und mit eigenem Icon. Du brauchst weiterhin Internet.
+
+- **Android (Chrome):** Seite öffnen, Menü (drei Punkte), «App installieren» oder «Zum Startbildschirm hinzufügen».
+- **iPhone (Safari):** Seite öffnen, «Teilen»-Symbol, «Zum Home-Bildschirm». Das geht nur in Safari.
+
+Grenzen: Ohne Internet bleibt die App leer, und es gibt keine Push-Mitteilungen aufs Handy. Mitteilungen siehst du in der App unter «Mitteilungen».
