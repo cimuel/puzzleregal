@@ -38,11 +38,21 @@ export function parseTimeCell(text: string): { status: 'finished'; seconds: numb
   return null
 }
 
-/** Kopfzeile der Seite: «1.00002:00:00» = 1000 Teile und Zeitlimit 02:00:00. */
-export function parseHeaderNumbers(text: string): { pieces: number; limitSeconds: number } | null {
-  const m = /^(\d+(?:\.\d{3})*)(\d{2}):(\d{2}):(\d{2})$/.exec(normSpace(text))
+/**
+ * Kopfzeile der Seite: «1.00002:00:00» = 1000 Teile und Zeitlimit 02:00:00.
+ * «1.000 + 1.50003:00:00» = zwei Puzzles (1000 und 1500 Teile) mit einem gemeinsamen Zeitlimit.
+ */
+export function parseHeaderNumbers(text: string): { pieces: number[]; limitSeconds: number } | null {
+  const m = /^(\d+(?:\.\d{3})*(?: ?\+ ?\d+(?:\.\d{3})*)*)(\d{2}):(\d{2}):(\d{2})$/.exec(normSpace(text))
   if (!m) return null
-  return { pieces: Number(m[1].replace(/\./g, '')), limitSeconds: Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4]) }
+  return { pieces: m[1].split('+').map((p) => Number(p.replace(/[. ]/g, ''))), limitSeconds: Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4]) }
+}
+
+/** Teilezahl der Runde. Bei mehreren Puzzles nennt die Adresse die Nummer («…/puzzle-2»); sonst nur, wenn alle gleich gross sind. */
+function piecesOfRound(pieces: number[], url: string | undefined): number | undefined {
+  if (new Set(pieces).size === 1) return pieces[0]
+  const n = /\/puzzle-(\d+)\/?$/i.exec(url ?? '')?.[1]
+  return n ? pieces[Number(n) - 1] : undefined
 }
 
 function parseNameCell(cell: Element, origin: string, country: string): { entryName: string; members: ParsedMember[]; hasTeamName: boolean } {
@@ -173,7 +183,7 @@ function readMeta(doc: Document): ParsedMeta {
     const text = normSpace(el.textContent)
     if (text.length > 24) continue
     const h = parseHeaderNumbers(text)
-    if (h) { meta.pieceCount = h.pieces; meta.timeLimitSeconds = h.limitSeconds; break }
+    if (h) { meta.pieceCount = piecesOfRound(h.pieces, canonical); meta.timeLimitSeconds = h.limitSeconds; break }
   }
   return meta
 }

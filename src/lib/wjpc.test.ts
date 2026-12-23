@@ -48,9 +48,18 @@ describe('Zeit und Kopfzeile', () => {
     expect(parseTimeCell('-')).toBeNull()
   })
   it('trennt Teilezahl und Zeitlimit in der Kopfzeile', () => {
-    expect(parseHeaderNumbers('1.00002:00:00')).toEqual({ pieces: 1000, limitSeconds: 7200 })
-    expect(parseHeaderNumbers('50001:30:00')).toEqual({ pieces: 500, limitSeconds: 5400 })
+    expect(parseHeaderNumbers('1.00002:00:00')).toEqual({ pieces: [1000], limitSeconds: 7200 })
+    expect(parseHeaderNumbers('50001:30:00')).toEqual({ pieces: [500], limitSeconds: 5400 })
     expect(parseHeaderNumbers('Eulachhallen')).toBeNull()
+    expect(parseHeaderNumbers('01:46:43')).toBeNull()
+  })
+  it('liest Runden mit zwei Puzzles: gemeinsames Zeitlimit, Teilezahl nach der Nummer in der Adresse', () => {
+    expect(parseHeaderNumbers('1.000 + 1.50003:00:00')).toEqual({ pieces: [1000, 1500], limitSeconds: 10800 })
+    const page = (path: string) => parseWjpcHtml(`<html><head><link rel="canonical" href="https://worldjigsawpuzzle.org/${path}"></head><body>
+      <div><span><span>1.000</span> + <span>1.500</span></span><span>03:00:00</span></div></body></html>`).meta
+    expect(page('wjpc/2022/teams/final/puzzle-1')).toMatchObject({ pieceCount: 1000, timeLimitSeconds: 10800 })
+    expect(page('wjpc/2022/teams/final/puzzle-2')).toMatchObject({ pieceCount: 1500, timeLimitSeconds: 10800 })
+    expect(page('wjpc/2022/teams/final').pieceCount).toBeUndefined()
   })
   it('liest Zeiten im CSV als Minuten:Sekunden oder Stunden:Minuten:Sekunden', () => {
     expect(parseDurationLoose('1:46:43')).toBe(6403)

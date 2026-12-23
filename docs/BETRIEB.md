@@ -50,6 +50,7 @@ Nach 7 Tagen ohne Aktivität pausiert Supabase das Projekt. Dann zeigt die Seite
 | Registrierung «nicht möglich» | Einladungscode falsch, deaktiviert oder aufgebraucht | Code im Adminbereich prüfen, neuen erzeugen |
 | «Dafür fehlt dir die Berechtigung» | Konto wartet oder ist gesperrt, oder fehlende Rolle | Administration, Mitglieder prüfen |
 | Foto lässt sich nicht hochladen | Datei kein Bild oder zu gross | anderes Foto, JPEG oder PNG |
+| Import legt eine Runde neu an, obwohl es sie gibt | Der gespeicherte Link fehlt oder ist anders | unter «Ziel des Imports» die bestehende Runde wählen |
 | Import meldet «Spalten nicht erkannt» | WJPC hat die Tabelle geändert | gespeicherte Seite im Chat hochladen, oder CSV verwenden |
 | `audit.sql` zeigt Zeilen | Sicherheitsregel falsch gesetzt | Zeilen an mich schicken, nichts selbst ändern |
 

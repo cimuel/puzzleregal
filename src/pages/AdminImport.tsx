@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { rpc, type PuzzleListRow, type SimilarRow } from '../lib/api'
+import { rpc, type PuzzleListRow, type RoundOverviewRow, type SimilarRow } from '../lib/api'
+import { eventNamesOfYear, findEventName, findRoundByUrl, MIN_LIMIT_SECONDS } from '../lib/importMatch'
+import { teamLabel } from '../lib/rank'
 import { formatDuration, formatInt } from '../lib/time'
 import { parseAny, parseDurationLoose, type ParsedResults } from '../lib/wjpc'
 import { useAsync } from '../hooks/useAsync'
@@ -17,20 +19,38 @@ export function AdminImport() {
   const [done, setDone] = useState<{ roundId: string; imported: number; linked: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [suggest, setSuggest] = useState<SimilarRow[]>([])
+  const [roundId, setRoundId] = useState('')   // leer = neue Runde
   const puzzles = useAsync(() => rpc<PuzzleListRow[]>('puzzle_list'), [])
+  const rounds = useAsync(() => rpc<RoundOverviewRow[]>('rounds_overview'), [])
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }))
 
   function load(input: string) {
     setDone(null); setError(null)
     const res = parseAny(input)
     setParsed(res)
+  }
+
+  /** Formular füllen. Name und Art einer bestehenden Runde kommen aus der Datenbank, damit kein Doppel entsteht. */
+  function fill(res: ParsedResults, round: RoundOverviewRow | null) {
     const m = res.meta
+    setRoundId(round?.round_id ?? '')
     setForm((f) => ({
-      ...f, event: m.eventName ?? f.event, year: m.eventYear ? String(m.eventYear) : f.year, round: m.roundName ?? f.round,
-      team: m.teamSize ? String(m.teamSize) : f.team, pieces: m.pieceCount ? String(m.pieceCount) : f.pieces,
-      limit: m.timeLimitSeconds ? formatDuration(m.timeLimitSeconds) : f.limit, url: m.sourceUrl ?? f.url, puzzleId: '',
+      event: round?.event_name ?? findEventName(rounds.data ?? [], m.sourceUrl, m.eventYear) ?? m.eventName ?? f.event,
+      year: String(round?.event_year ?? m.eventYear ?? f.year),
+      round: round?.round_name ?? m.roundName ?? f.round,
+      team: String(round?.team_size ?? m.teamSize ?? f.team),
+      pieces: String(m.pieceCount ?? round?.piece_count ?? (round ? '' : f.pieces)),
+      limit: m.timeLimitSeconds ? formatDuration(m.timeLimitSeconds) : round ? (round.time_limit_seconds ? formatDuration(round.time_limit_seconds) : '') : f.limit,
+      url: m.sourceUrl ?? round?.results_url ?? (round ? '' : f.url),
+      puzzleId: round?.puzzle_id ?? '',
     }))
   }
+
+  // Runde mit derselben Ergebnisseite automatisch auswählen, sobald Datei und Runden geladen sind
+  useEffect(() => {
+    if (parsed && rounds.data) fill(parsed, findRoundByUrl(rounds.data, parsed.meta.sourceUrl))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parsed, rounds.data])
 
   // Passendes Puzzle vorschlagen: Name aus der Seite und Teilezahl der Runde
   const puzzleName = parsed?.meta.puzzleName
@@ -41,7 +61,7 @@ export function AdminImport() {
       .then((r) => { if (alive) { setSuggest(r); if (r[0] && r[0].score >= 0.5) setForm((f) => (f.puzzleId ? f : { ...f, puzzleId: r[0].puzzle_id })) } })
       .catch(() => alive && setSuggest([]))
     return () => { alive = false }
-  }, [puzzleName, form.pieces])
+  }, [puzzleName, form.pieces, roundId])
 
   const stats = useMemo(() => {
     const rows = parsed?.rows ?? []
@@ -54,18 +74,27 @@ export function AdminImport() {
     try {
       const limit = form.limit.trim() ? parseDurationLoose(form.limit.trim()) : null
       if (form.limit.trim() && limit === null) throw new Error('Das Zeitlimit ist ungültig. Beispiel: 2:00:00')
-      const roundId = await rpc<string>('admin_ensure_round', {
+      if (limit !== null && limit < MIN_LIMIT_SECONDS) throw new Error(`Das Zeitlimit ${form.limit.trim()} wäre kürzer als 10 Minuten. Schreibe Stunden:Minuten:Sekunden, zum Beispiel 1:30:00.`)
+      const savedId = await rpc<string>('admin_ensure_round', {
         p_event_name: form.event, p_event_year: Number(form.year), p_round_name: form.round, p_team_size: Number(form.team),
         p_piece_count: form.pieces ? Number(form.pieces) : null, p_time_limit_seconds: limit, p_results_url: form.url || null,
         p_puzzle: form.puzzleId || null, p_puzzle_name_source: parsed.meta.puzzleName ?? null,
       })
-      const res = await rpc<{ imported: number; members: number; linked: number }>('import_round_results', { p_round: roundId, p_rows: parsed.rows, p_source_url: form.url || null })
-      setDone({ roundId, imported: res.imported, linked: res.linked })
+      const res = await rpc<{ imported: number; members: number; linked: number }>('import_round_results', { p_round: savedId, p_rows: parsed.rows, p_source_url: form.url || null })
+      setDone({ roundId: savedId, imported: res.imported, linked: res.linked })
+      rounds.reload()
     } catch (e) { setError(e instanceof Error ? e.message : 'Unbekannter Fehler.') }
     setBusy(false)
   }
 
-  const ready = !!parsed && parsed.rows.length > 0 && form.event.trim() && form.round.trim() && Number(form.year) > 1989
+  const selected = rounds.data?.find((r) => r.round_id === roundId) ?? null
+  const year = Number(form.year)
+  const sortedRounds = [...(rounds.data ?? [])].sort((a, b) => b.event_year - a.event_year || a.event_name.localeCompare(b.event_name, 'de') || a.round_name.localeCompare(b.round_name, 'de'))
+  const knownEvents = eventNamesOfYear(rounds.data ?? [], year)
+  const isNewEvent = !selected && !!form.event.trim() && !knownEvents.some((n) => n.trim().toLowerCase() === form.event.trim().toLowerCase())
+  const meta = parsed?.meta
+  const mismatch = selected && ((meta?.teamSize && meta.teamSize !== selected.team_size) || (meta?.eventYear && meta.eventYear !== selected.event_year))
+  const ready = !!rounds.data && !rounds.loading && !mismatch && !!parsed && parsed.rows.length > 0 && form.event.trim() && form.round.trim() && Number(form.year) > 1989
   return (
     <div className="flex flex-col gap-6">
       <div><p className="text-sm text-ink-soft"><Link className="text-teal-dark underline" to="/meisterschaften">Meisterschaften</Link></p>
@@ -109,12 +138,23 @@ export function AdminImport() {
       {parsed && parsed.rows.length > 0 && (
         <Card>
           <h2 className="mb-2 text-xl font-bold">3. Runde und Puzzle</h2>
+          <div className="mb-4 max-w-3xl">
+            <label className="block"><span className="mb-1 block font-semibold">Ziel des Imports</span>
+              <select value={roundId} onChange={(e) => parsed && fill(parsed, rounds.data?.find((r) => r.round_id === e.target.value) ?? null)} className={field}>
+                <option value="">Neue Runde anlegen</option>
+                {sortedRounds.map((r) => <option key={r.round_id} value={r.round_id}>{r.event_name} {r.event_year}, {r.round_name} ({[teamLabel(r.team_size), r.puzzle_title, r.entries_count > 0 ? `${formatInt(r.entries_count)} Resultate` : 'noch leer'].filter(Boolean).join(', ')})</option>)}</select></label>
+            <p className="mt-1 text-sm text-ink-soft">Gibt es die Runde schon, wähle sie hier aus. So entsteht kein doppelter Eintrag. Eine Runde mit demselben Link wird automatisch ausgewählt.</p>
+            <ErrorBox message={rounds.error} />
+            {selected && selected.entries_count > 0 && <div className="mt-2"><Notice kind="info">Diese Runde hat schon {formatInt(selected.entries_count)} Resultate. Der Import ersetzt sie.</Notice></div>}
+            {mismatch && <div className="mt-2"><Notice kind="error">Die eingelesene Seite passt nicht zu dieser Runde: Jahr oder Wettkampfart (Einzel, Paar, Team) sind verschieden. Wähle eine andere Runde.</Notice></div>}
+            {isNewEvent && knownEvents.length > 0 && <div className="mt-2"><Notice kind="info">«{form.event.trim()}» wird als neue Meisterschaft {form.year} angelegt. Schon erfasst: {knownEvents.map((n) => <button key={n} type="button" className="mr-2 underline" onClick={() => set('event', n)}>{n}</button>)}</Notice></div>}
+          </div>
           <div className="grid max-w-3xl gap-4 sm:grid-cols-2">
-            <Field label="Meisterschaft" value={form.event} onChange={(e) => set('event', e.target.value)} />
-            <Field label="Jahr" type="number" value={form.year} onChange={(e) => set('year', e.target.value)} />
-            <Field label="Runde" value={form.round} onChange={(e) => set('round', e.target.value)} placeholder="z. B. Finale" />
+            <Field label="Meisterschaft" disabled={!!selected} value={form.event} onChange={(e) => set('event', e.target.value)} />
+            <Field label="Jahr" type="number" disabled={!!selected} value={form.year} onChange={(e) => set('year', e.target.value)} />
+            <Field label="Runde" disabled={!!selected} value={form.round} onChange={(e) => set('round', e.target.value)} placeholder="z. B. Finale" />
             <label className="block"><span className="mb-1 block font-semibold">Wettkampfart</span>
-              <select value={form.team} onChange={(e) => set('team', e.target.value)} className={field}><option value="1">Einzel</option><option value="2">Paar</option><option value="4">Team (4)</option></select></label>
+              <select value={form.team} disabled={!!selected} onChange={(e) => set('team', e.target.value)} className={field}><option value="1">Einzel</option><option value="2">Paar</option><option value="4">Team (4)</option></select></label>
             <Field label="Teilezahl der Runde" type="number" value={form.pieces} onChange={(e) => set('pieces', e.target.value)} />
             <Field label="Zeitlimit" value={form.limit} onChange={(e) => set('limit', e.target.value)} placeholder="2:00:00" />
             <div className="sm:col-span-2"><Field label="Link zur Ergebnisliste" type="url" value={form.url} onChange={(e) => set('url', e.target.value)} /></div>
