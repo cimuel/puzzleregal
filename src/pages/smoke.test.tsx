@@ -416,6 +416,51 @@ describe('Import (Rauchtest)', () => {
     expect(await screen.findByText(/Importiert: 3 Einträge, 1 Personen/)).toBeTruthy()
   })
 
+  const known = { round_id: 'r5', event_name: 'SPM Schweizer Puzzle Meisterschaft', event_year: 2026, round_name: 'Final Teams', team_size: 4, piece_count: 1000, time_limit_seconds: 7200, results_url: 'https://worldjigsawpuzzle.org/schweizerpuzzlemeisterschaft/2026/teams/finale/', puzzle_id: 'p1', puzzle_title: 'Alpenpanorama', puzzle_name_source: null, entries_count: 70, linked_members: 0, fetched_at: null }
+  const upload = () => userEvent.upload(document.querySelector('input[type="file"]') as HTMLInputElement, new File([IMPORT_PAGE], 'finale.html', { type: 'text/html' }))
+  const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
+
+  it('wählt die bestehende Runde mit demselben Link und importiert unter ihrem Namen', async () => {
+    mock.rpc.rounds_overview = [known]
+    mock.rpc.admin_ensure_round = 'r5'
+    mock.rpc.import_round_results = { imported: 3, members: 12, linked: 0 }
+    wrap('/admin/import', '/admin/import', <AdminImport />)
+    await upload()
+    await waitFor(() => expect(value('Ziel des Imports')).toBe('r5'))
+    expect((screen.getByLabelText('Meisterschaft') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText(/hat schon 70 Resultate/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: '3 Resultate importieren' }))
+    await waitFor(() => expect(mock.calls.find((c) => c.fn === 'import_round_results')).toBeTruthy())
+    expect(mock.calls.find((c) => c.fn === 'admin_ensure_round')!.args).toMatchObject({ p_event_name: known.event_name, p_event_year: 2026, p_round_name: 'Final Teams', p_team_size: 4, p_puzzle: 'p1' })
+  })
+
+  it('neue Runde einer bekannten Meisterschaft übernimmt deren Namen', async () => {
+    mock.rpc.rounds_overview = [{ ...known, results_url: 'https://worldjigsawpuzzle.org/schweizerpuzzlemeisterschaft/2026/teams/e' }]
+    wrap('/admin/import', '/admin/import', <AdminImport />)
+    await upload()
+    await waitFor(() => expect(value('Meisterschaft')).toBe('SPM Schweizer Puzzle Meisterschaft'))
+    expect(value('Ziel des Imports')).toBe('')
+    expect(value('Runde')).toBe('Finale')
+  })
+
+  it('sperrt den Import in eine Runde mit anderer Wettkampfart', async () => {
+    mock.rpc.rounds_overview = [{ ...known, round_id: 'r6', team_size: 1, results_url: null }]
+    wrap('/admin/import', '/admin/import', <AdminImport />)
+    await upload()
+    await userEvent.selectOptions(await screen.findByLabelText('Ziel des Imports'), 'r6')
+    expect(screen.getByText(/passt nicht zu dieser Runde/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: '3 Resultate importieren' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('weist ein Zeitlimit unter 10 Minuten ab («1:30» statt «1:30:00»)', async () => {
+    wrap('/admin/import', '/admin/import', <AdminImport />)
+    await upload()
+    fireEvent.change(await screen.findByLabelText('Zeitlimit'), { target: { value: '1:30' } })
+    await userEvent.click(screen.getByRole('button', { name: '3 Resultate importieren' }))
+    expect(await screen.findByText(/kürzer als 10 Minuten/)).toBeTruthy()
+    expect(mock.calls.find((c) => c.fn === 'admin_ensure_round')).toBeUndefined()
+  })
+
   it('CSV-Weg: Text einlesen und Vorschau zeigen', async () => {
     wrap('/admin/import', '/admin/import', <AdminImport />)
     await userEvent.click(screen.getByText('CSV oder Text einfügen'))

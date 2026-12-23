@@ -34,6 +34,7 @@
 
 | Resultate holen | Import durch Admin aus gespeicherter Seite, kopierter Tabelle oder CSV, kein automatischer Abruf | Ein Browser darf die WJPC-Seite nicht direkt abrufen; ein Server-Abruf liesse sich ohne Test gegen die echte Seite nicht prüfen |
 | Import | `import_round_results`: ersetzt die Runde atomar, Fehler lassen die alten Resultate unverändert | nie halb importiert |
+| Doppelte Runden vermeiden | Der Import wählt die bestehende Runde mit demselben Link aus, sonst wählt der Admin sie; Name und Art kommen dann aus der Datenbank | Die Ergebnisseite nennt englische Namen, die von den erfassten abweichen |
 | Zuordnung | WJPC-Kürzel im Profil, sonst voller Name (nur bei genau einem Treffer), sonst von Hand | keine falschen Zuordnungen bei gleichen Namen |
 | Rangschätzung | `rank_estimates`: nur gleiches Puzzle, gleiche Wettkampfart, gleiche Teilezahl, im Zeitlimit | Resultate anderer Puzzles oder Formate sind nicht vergleichbar (Beispiel Fast Pi: 1:00:20 in Gruppe E, 1:46:43 im Final) |
 
@@ -57,7 +58,7 @@ PostgreSQL erlaubt neu erstellte Funktionen standardmässig für **alle**, auch 
 `supabase/audit.sql` prüft das und weitere Punkte in der echten Datenbank und gehört nach jedem SQL-Update dazu.
 
 ## Bekannte Lücken (bewusst offen)
-- **Der Import ist auf den Aufbau der WJPC-Seiten von Oktober 2026 abgestimmt** (geprüft: SPM 2026 und 2024, Teams und Einzel). Die Tabellen sind je Meisterschaft verschieden aufgebaut; Land und Herkunft sind deshalb optional und die Spalten werden aus Überschriften und Inhalt erkannt. Paar-Seiten sind nicht an einer echten Seite geprüft. Ändert WJPC das HTML, kann das Einlesen brechen. Die Vorschau zeigt das vor dem Import; CSV bleibt als Ersatz.
+- **Der Import ist auf den Aufbau der WJPC-Seiten von Oktober 2026 abgestimmt** (geprüft: SPM 2026 und 2024, Teams und Einzel). Die Tabellen sind je Meisterschaft verschieden aufgebaut; Land und Herkunft sind deshalb optional und die Spalten werden aus Überschriften und Inhalt erkannt. Paar-Seiten und Runden mit zwei Puzzles sind seit Dezember 2026 ebenfalls an echten Seiten geprüft; bei zwei Puzzles gilt das Zeitlimit für beide zusammen. Ändert WJPC das HTML, kann das Einlesen brechen. Die Vorschau zeigt das vor dem Import; CSV bleibt als Ersatz.
 - Das Einfügen kopierter Tabellen aus der Zwischenablage ist nicht mit einem echten Browser geprüft. Die gespeicherte Seite ist der zuverlässigere Weg.
 - Es gibt keine Oberfläche, um einzelne Resultate zu bearbeiten (nur Runde ersetzen oder löschen).
 - Keine E-Mail-Benachrichtigung: Mitteilungen sieht man nur in der App (Zähler im Menü, Aktualisierung beim Öffnen, bei Fokus und jede Minute).
