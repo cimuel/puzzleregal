@@ -20,13 +20,21 @@ export interface Todo { id: string; profile_id: string; is_duo: boolean; text: s
 
 export type Slot = 'hat' | 'extra' | 'pet' | 'table' | 'bg' | 'color'
 export type Look = Record<Slot, string>
-export interface PlayerState { look: Look; owned: Record<string, number>; focus: string[]; bonus: Record<string, { d: string; n: number }> }
+/** Von Hand abgehakt, ohne Training in der App */
+export interface Tick { id: string; e: string; d: string }
+export interface PlayerState {
+  look: Look; owned: Record<string, number>; focus: string[]; bonus: Record<string, { d: string; n: number }>
+  ticks: Tick[]; stages: Record<string, number>
+}
 export interface Player { profile_id: string; partner_id: string | null; state: PlayerState }
 
 export const DEFAULT_LOOK: Look = { hat: 'none', extra: 'none', pet: 'none', table: 'holz', bg: 'stube', color: '#4fa3e0' }
 /** Gespeicherte Daten ergänzen, damit ältere oder leere Einträge nie zu Fehlern führen. */
 export function normalizeState(s: Partial<PlayerState> | null | undefined): PlayerState {
-  return { look: { ...DEFAULT_LOOK, ...(s?.look ?? {}) }, owned: s?.owned ?? {}, focus: s?.focus ?? [], bonus: s?.bonus ?? {} }
+  return {
+    ...s, look: { ...DEFAULT_LOOK, ...(s?.look ?? {}) }, owned: s?.owned ?? {}, focus: s?.focus ?? [], bonus: s?.bonus ?? {},
+    ticks: s?.ticks ?? [], stages: s?.stages ?? {},
+  }
 }
 
 export type Source = { kind: 'amelia'; at: string; sec: number } | { kind: 'web'; label: string; url: string } | { kind: 'own'; label: string }
@@ -153,7 +161,7 @@ export function lapName(ex: Exercise, i: number): string {
 }
 
 // ---------- Teilchen ----------
-export const CHECK_COINS = 2, PRED_COINS = 10, FOCUS_COINS = 10, CHEER_COINS = 5, TODO_COINS = 2, TODO_MAX_PER_DAY = 5, DUO_CHEST = 40, CHALLENGE_COINS = 15, WEEK_GOAL = 3, MAX_FOCUS = 5
+export const CHECK_COINS = 2, PRED_COINS = 10, FOCUS_COINS = 10, CHEER_COINS = 5, TODO_COINS = 2, TODO_MAX_PER_DAY = 5, DUO_CHEST = 40, CHALLENGE_COINS = 15, WEEK_GOAL = 3, MAX_FOCUS = 5, STAGE_GOLD = 3
 /** Teilchen gibt es erst nach der Reflexion und nie fürs Tempo. `find` ist ein Zufallsfund (0 = keiner). */
 export function rewardFor(ex: Exercise, d: SessionData, focus: string[], find = 0): Reward {
   const parts: [string, number][] = [[ex.name, ex.coins]]
@@ -199,6 +207,35 @@ export function weekStreak(s: TrainingSession[], now: Date): number {
   return n
 }
 
+// ---------- To-do-Liste in Runden: zuerst jede Übung 1x, dann jede 2x, dann 3x … ----------
+export const listKey = (duo: boolean) => (duo ? 'paar' : 'einzel')
+/** Die Runde steigt erst, wenn die Goldteile der letzten abgeholt sind. */
+export const stageOf = (p: PlayerState, duo: boolean) => (p.stages[listKey(duo)] ?? 0) + 1
+export interface TodoRow { ex: Exercise; count: number; own: Tick[] }
+/** Abgeschlossene Trainings zählen von selbst. Bei Paarübungen zählt ein gemeinsames Training einmal für beide. */
+export function todoRows(duo: boolean, me: PlayerState, mine: TrainingSession[], partner?: PlayerState | null, theirs: TrainingSession[] = []): TodoRow[] {
+  const done = [...mine, ...(duo ? theirs : [])].filter((s) => s.status === 'done')
+  return EXERCISES.filter((e) => e.duo === duo && e.id !== 'frei').map((ex) => {
+    const own = me.ticks.filter((t) => t.e === ex.id)
+    const other = duo ? (partner?.ticks ?? []).filter((t) => t.e === ex.id).length : 0
+    return { ex, own, count: new Set(done.filter((s) => s.exercise === ex.id).map((s) => s.origin_id ?? s.id)).size + other + own.length }
+  })
+}
+/** Wie viele Übungen die Runde schon erreicht haben. Mehr vom Gleichen ersetzt keine ausgelassene Übung. */
+export const stageDone = (rows: TodoRow[], stage: number) => rows.filter((r) => r.count >= stage).length
+export function claimStage(p: PlayerState, duo: boolean, stage: number): PlayerState {
+  return stageOf(p, duo) === stage ? { ...p, stages: { ...p.stages, [listKey(duo)]: stage } } : p
+}
+export function addTick(p: PlayerState, e: string, id: string, today: string): PlayerState {
+  return todoBonus({ ...p, ticks: [...p.ticks, { id, e, d: today }] }, id, true, today)
+}
+export const removeTick = (p: PlayerState, id: string): PlayerState => todoBonus({ ...p, ticks: p.ticks.filter((t) => t.id !== id) }, id, false, '')
+/** Goldteile gibt es nur für fertige Runden, ausgeben kann man sie nur für goldene Sachen. */
+export function goldOf(p: PlayerState): number {
+  const earned = Object.values(p.stages).reduce((a, n) => a + n, 0) * STAGE_GOLD
+  return Math.max(0, earned - ITEMS.reduce((a, i) => a + (i.gold && itemKey(i) in p.owned ? i.gold : 0), 0))
+}
+
 // ---------- Regal-Challenges: jede Woche konkrete Übungen mit Puzzles, die ihr habt ----------
 export interface ShelfPuzzle { puzzle_id: string; title: string; piece_count: number; attempts_count: number }
 export interface Challenge { key: string; ex: Exercise; puzzles: PuzzleRef[]; text: string }
@@ -229,14 +266,17 @@ export function weeklyChallenges(own: ShelfPuzzle[], shared: ShelfPuzzle[], week
 }
 
 // ---------- Laden ----------
-export interface Item { slot: Slot; id: string; name: string; price: number; need?: { text: string; ok: (s: TrainingSession[]) => boolean } }
+export interface Item { slot: Slot; id: string; name: string; price: number; gold?: number; need?: { text: string; ok: (s: TrainingSession[]) => boolean } }
 const I = (slot: Slot, id: string, name: string, price: number, need?: Item['need']): Item => ({ slot, id, name, price, need })
+const Gold = (slot: Slot, id: string, name: string, gold: number): Item => ({ slot, id, name, price: 0, gold })
 const under60 = (s: TrainingSession[]) => s.some((x) => x.status === 'done' && x.exercise === 'probe60' && x.data.pieces >= 500 && (x.data.minutes ?? 999) <= 60)
 const tenDone = (s: TrainingSession[]) => s.filter((x) => x.status === 'done').length >= 10
 export const ITEMS: Item[] = [
   I('hat', 'none', 'Ohne Hut', 0), I('hat', 'zauber', 'Zauberhut', 60), I('hat', 'stroh', 'Strohhut', 40), I('hat', 'muetze', 'Bommelmütze', 50), I('hat', 'blume', 'Blumenkranz', 70), I('hat', 'koch', 'Kochmütze', 80), I('hat', 'detektiv', 'Detektivmütze', 110), I('hat', 'astro', 'Raumhelm', 180),
   I('hat', 'krone', 'Meisterkrone', 200, { text: 'Generalprobe mit 500 Teilen in höchstens 60 Minuten', ok: under60 }),
+  Gold('hat', 'goldzauber', 'Goldener Zauberhut', 3),
   I('pet', 'none', 'Ohne Tier', 0), I('pet', 'katze', 'Katze', 120), I('pet', 'hund', 'Hund', 120), I('pet', 'murmel', 'Murmeltier', 150), I('pet', 'fuchs', 'Fuchs', 180), I('pet', 'eule', 'Eule', 220), I('pet', 'drache', 'Drache', 400),
+  Gold('pet', 'goldkatze', 'Goldkatze', 5), Gold('pet', 'golddrache', 'Golddrache', 9),
   I('table', 'holz', 'Holztisch', 0), I('table', 'picknick', 'Picknicktisch', 70), I('table', 'stein', 'Steintisch', 90), I('table', 'eis', 'Eistisch', 160), I('table', 'zauber', 'Runentisch', 240),
   I('table', 'gold', 'Goldtisch', 300, { text: '10 abgeschlossene Trainings', ok: tenDone }),
   I('bg', 'stube', 'Puzzlestube', 0), I('bg', 'hof', 'Bauernhof', 80), I('bg', 'wald', 'Abendwald', 110), I('bg', 'bruecke', 'Alte Brücke', 130), I('bg', 'see', 'Unter Wasser', 160), I('bg', 'burg', 'Burg', 200), I('bg', 'weltall', 'Weltall', 260),
@@ -244,7 +284,7 @@ export const ITEMS: Item[] = [
   I('color', '#4fa3e0', 'Himmelblau', 0), I('color', '#f08a5d', 'Koralle', 0), I('color', '#6cc070', 'Apfelgrün', 0), I('color', '#c77dd6', 'Flieder', 0), I('color', '#ffd45e', 'Honig', 20), I('color', '#ff8fab', 'Himbeere', 20), I('color', '#9aa7b8', 'Silber', 40), I('color', '#4b3f72', 'Mitternacht', 60),
 ]
 export const itemKey = (i: Pick<Item, 'slot' | 'id'>) => `${i.slot}:${i.id}`
-export const owns = (p: PlayerState, i: Item) => i.price === 0 || itemKey(i) in p.owned
+export const owns = (p: PlayerState, i: Item) => (i.price === 0 && !i.gold) || itemKey(i) in p.owned
 
 export interface Spm { text: string; time: string; limit: string }
 /** Quelle: worldjigsawpuzzle.org, abgerufen am 1. Januar 2027. */

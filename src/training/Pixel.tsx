@@ -27,9 +27,10 @@ export function Thumb({ slot, id, color }: { slot: Slot; id: string; color: stri
   return <canvas ref={ref} width={48} height={48} aria-hidden="true" className="tr-thumb" />
 }
 
-export function Icon({ name, size = 24 }: { name: 'coin' | 'home' | 'train' | 'shop' | 'book'; size?: number }) {
+export function Icon({ name, size = 24 }: { name: 'coin' | 'gold' | 'home' | 'list' | 'train' | 'shop' | 'book'; size?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => { const g = ref.current?.getContext('2d'); if (g) icon(g, name) }, [name])
   return <canvas ref={ref} width={16} height={16} aria-hidden="true" className="tr-px" style={{ width: size, height: size }} />
 }
 export const Coins = ({ n, plus }: { n: number; plus?: boolean }) => <span className="tr-coins"><Icon name="coin" size={20} />{plus ? '+' : ''}{n}<span className="sr-only"> Teilchen</span></span>
+export const Gold = ({ n, plus }: { n: number; plus?: boolean }) => <span className="tr-coins tr-gold"><Icon name="gold" size={20} />{plus ? '+' : ''}{n}<span className="sr-only"> Goldteile</span></span>

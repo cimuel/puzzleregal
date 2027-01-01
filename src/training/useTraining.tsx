@@ -50,6 +50,7 @@ export function TrainingProvider({ children }: { children: ReactNode }) {
   const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const seq = useRef(0)
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
 
   const reload = useCallback(async () => {
     const n = ++seq.current
@@ -79,13 +80,18 @@ export function TrainingProvider({ children }: { children: ReactNode }) {
     ...snap, uid, loading, missing, error, clearError: () => setError(null), reload, run,
     mine: snap.sessions.filter((s) => s.profile_id === uid),
     theirs: snap.sessions.filter((s) => s.profile_id !== uid),
-    saveState: async (change) => {
-      // Immer vom gespeicherten Stand ausgehen, sonst überschreibt ein zweites Gerät die Änderungen
-      const { data, error: e } = await supabase.from('training_players').select('state').eq('profile_id', uid).maybeSingle()
-      fail(e)
-      const state = change(normalizeState((data as { state: PlayerState } | null)?.state))
-      if (data) fail((await supabase.from('training_players').update({ state }).eq('profile_id', uid)).error)
-      else fail((await supabase.from('training_players').insert({ profile_id: uid, state })).error)
+    saveState: (change) => {
+      // Nacheinander, damit zwei schnelle Häkchen sich nicht gegenseitig überschreiben
+      const job = saving.current.catch(() => undefined).then(async () => {
+        // Immer vom gespeicherten Stand ausgehen, sonst überschreibt ein zweites Gerät die Änderungen
+        const { data, error: e } = await supabase.from('training_players').select('state').eq('profile_id', uid).maybeSingle()
+        fail(e)
+        const state = change(normalizeState((data as { state: PlayerState } | null)?.state))
+        if (data) fail((await supabase.from('training_players').update({ state }).eq('profile_id', uid)).error)
+        else fail((await supabase.from('training_players').insert({ profile_id: uid, state })).error)
+      })
+      saving.current = job
+      return job
     },
     setPartner: async (id) => fail((await supabase.from('training_players').update({ partner_id: id }).eq('profile_id', uid)).error),
     addSession: async (exercise, data, status) => {
