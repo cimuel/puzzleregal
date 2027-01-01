@@ -44,6 +44,7 @@ Der Schlüssel in `.env.production` ist der *öffentliche* Schlüssel und darf i
    | `0008_funktionsrechte.sql` | **Sicherheits-Korrektur:** Funktionen nur noch für angemeldete Mitglieder |
    | `0009_puzzle_loeschen.sql` | Puzzles löschen (mit Schutz vor Datenverlust) |
    | `0010_regal_schwierigkeit.sql` | Schwierigkeit in den Regalen (zum Sortieren) |
+   | `0011_training.sql` | Trainingsbereich: Figur, Trainings, To-do-Liste, Duo |
 
 3. **Authentication, Sign In / Providers, Email**: **Confirm email** ausschalten (der Standard-Mailversand erreicht nur Team-Adressen).
 4. **Authentication, URL Configuration**: *Site URL* auf `https://cimuel.github.io/puzzleregal/` setzen.
@@ -67,6 +68,7 @@ Jede andere Zeile ist ein Problem: Schick sie mir. Diese Prüfung gehört nach *
 ## Sichtbarkeit und Rollen
 - **Öffentlich:** nur die Startseite ohne Daten.
 - **Freigegebene Mitglieder:** alle Regale, Puzzles, Zeiten, Ranglisten, Meisterschaften.
+- **Trainingsbereich:** nur die Person selbst und ihr Duo, sobald beide zugestimmt haben. Auch Admins sehen ihn in der App nicht.
 - **Wartende und gesperrte Konten:** sehen nichts.
 - **Admins:** zusätzlich Freigaben, Einladungscodes, Import von Resultaten, Sicherung, Eingriff bei hängenden Ausleihen.
 

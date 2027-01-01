@@ -6,6 +6,7 @@ import { useUnread } from '../hooks/useUnread'
 
 const nav = [
   { to: '/start', label: 'Start' },
+  { to: '/training', label: 'Training' },
   { to: '/puzzles', label: 'Alle Puzzles' },
   { to: '/regale', label: 'Alle Regale' },
   { to: '/gaesteregal', label: 'Gästeregal' },

@@ -5,14 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
-const mock = vi.hoisted(() => ({ tables: {} as Record<string, { rows?: unknown[]; single?: unknown }>, rpc: {} as Record<string, unknown>, calls: [] as { fn: string; args: unknown }[], role: 'member' as string }))
+const mock = vi.hoisted(() => ({ tables: {} as Record<string, { rows?: unknown[]; single?: unknown; error?: string }>, rpc: {} as Record<string, unknown>, calls: [] as { fn: string; args: unknown }[], role: 'member' as string }))
 
 vi.mock('../lib/supabase', () => {
   const builder = (table: string) => {
     const b: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'order', 'insert', 'update', 'delete', 'is', 'in', 'limit', 'range']) b[m] = () => b
     b.maybeSingle = () => Promise.resolve({ data: mock.tables[table]?.single ?? null, error: null })
-    b.then = (res: (v: unknown) => unknown) => res({ data: mock.tables[table]?.rows ?? [], error: null })
+    b.then = (res: (v: unknown) => unknown) => res(mock.tables[table]?.error ? { data: null, error: { message: mock.tables[table].error } } : { data: mock.tables[table]?.rows ?? [], error: null })
     return b
   }
   return {
@@ -43,6 +43,7 @@ import { Championships } from './Championships'
 import { RoundResults } from './RoundResults'
 import { AdminImport } from './AdminImport'
 import { Admin } from './Admin'
+import { Training } from './Training'
 
 const wrap = (path: string, pattern: string, el: React.ReactElement) =>
   render(<MemoryRouter initialEntries={[path]}><Routes><Route path={pattern} element={el} /></Routes></MemoryRouter>)
@@ -607,5 +608,30 @@ describe('Schwierigkeit sortieren (Rauchtest)', () => {
     await waitFor(() => expect(titles()).toEqual(['Leicht', 'Mittel', 'Schwer', 'Ohne']))
     await userEvent.selectOptions(screen.getByLabelText('Sortierung'), 'difficulty-desc')
     await waitFor(() => expect(titles()).toEqual(['Schwer', 'Mittel', 'Leicht', 'Ohne']))
+  })
+})
+
+describe('Training', () => {
+  const look = { profile_id: 'me', partner_id: null, state: {} }
+  it('zeigt Stube mit To-do-Liste und Challenges aus dem Regal', async () => {
+    mock.tables.training_players = { rows: [look] }
+    mock.tables.training_todos = { rows: [{ id: 't1', profile_id: 'me', is_duo: false, text: 'Zwei 99er bereitlegen', done_at: null, done_by: null, created_at: '' }] }
+    mock.rpc.shelf_items = [{ puzzle_id: 'k', title: 'Mini Testpuzzle', brand: null, piece_count: 99, holder_id: 'me', attempts_count: 0, is_with_guest: false, is_reserved: false }]
+    wrap('/training', '/training/*', <Training />)
+    expect(await screen.findByText('Zwei 99er bereitlegen')).toBeTruthy()
+    expect(await screen.findByText('Leg «Mini Testpuzzle» komplett mit Pick & Place.')).toBeTruthy()
+  })
+  it('trennt Einzel und Paar', async () => {
+    mock.tables.training_players = { rows: [look] }
+    wrap('/training/uebungen', '/training/*', <Training />)
+    expect(await screen.findByRole('heading', { name: 'Pick & Place' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Zonen-Vertrag' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Paar' }))
+    expect(screen.getByRole('heading', { name: 'Zonen-Vertrag' })).toBeTruthy()
+  })
+  it('erklärt, was zu tun ist, solange Migration 0011 fehlt', async () => {
+    mock.tables.training_players = { error: "Could not find the table 'public.training_players' in the schema cache" }
+    wrap('/training', '/training/*', <Training />)
+    expect(await screen.findByText('0011_training.sql')).toBeTruthy()
   })
 })

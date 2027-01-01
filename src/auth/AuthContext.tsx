@@ -30,7 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [sessionLoaded, setSessionLoaded] = useState(false)
-  const [profileLoading, setProfileLoading] = useState(false)
+  // Für wen das Profil schon abgefragt ist. Bis dahin gilt «lädt», sonst leitet die Seite beim Neuladen kurz auf «Warten» um und vergisst die Adresse.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -48,14 +49,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(null)
       return
     }
-    setProfileLoading(true)
     const { data } = await supabase
       .from('profiles')
       .select('id, display_name, role, status, created_at, wjpc_slug')
       .eq('id', userId)
       .maybeSingle()
     setProfile((data as Profile | null) ?? null)
-    setProfileLoading(false)
+    setLoadedFor(userId)
   }, [userId])
 
   useEffect(() => {
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       profile,
-      loading: !sessionLoaded || (userId !== null && profileLoading && profile === null),
+      loading: !sessionLoaded || (userId !== null && loadedFor !== userId),
       signIn: async (email, password) => {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         return error ? friendlyError(error.message) : null
@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       reloadProfile: loadProfile,
     }),
-    [session, profile, sessionLoaded, userId, profileLoading, loadProfile],
+    [session, profile, sessionLoaded, userId, loadedFor, loadProfile],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

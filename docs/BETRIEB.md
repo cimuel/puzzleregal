@@ -40,6 +40,7 @@ Nach 7 Tagen ohne Aktivität pausiert Supabase das Projekt. Dann zeigt die Seite
   Fotos bleiben in Supabase. Wird das Projekt gelöscht, sind sie weg.
 - Die Datei ist ein **Archiv und Sicherheitsnetz**, zum Beispiel gegen versehentlich gelöschte Zeiten. Ein automatisches Zurückspielen gibt es nicht.
   Bei Bedarf bauen wir gemeinsam ein SQL-Skript aus der Datei. Konten müssten sich neu registrieren, weil die Anmeldedaten nicht Teil der Sicherung sind.
+- Der **Trainingsbereich** (Migration 0011) ist **nicht** in der Sicherung, weil ihn auch Admins nicht lesen dürfen.
 - Ob dein Supabase-Plan eigene automatische Sicherungen mitbringt, habe ich nicht belegt. Verlass dich nicht darauf.
 
 ## Störungen

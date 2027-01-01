@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Card } from '../components/ui'
 
 const entries = [
+  { to: '/training', title: 'Training', text: 'Übungen für Einzel und Paar, To-do-Liste und dein Puzzlemensch.' },
   { to: '/mein-regal', title: 'Mein Regal', text: 'Deine Puzzles und was du ausgeliehen hast.' },
   { to: '/puzzles', title: 'Alle Puzzles', text: 'Das gemeinsame Verzeichnis mit Ranglisten.' },
   { to: '/versuch-neu', title: 'Zeit erfassen', text: 'Einen gelösten Versuch eintragen.' },
