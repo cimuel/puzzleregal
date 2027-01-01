@@ -36,8 +36,8 @@ Einen Versuch kannst du in der Liste beim Puzzle bearbeiten oder löschen.
 
 ## Training (Einzel und Paar)
 - **Stube:** deine Figur, Stand der To-do-Liste, Regal-Challenges der Woche, Duo verbinden.
-- **To-do:** alle Übungen zum Abhaken, in Runden: zuerst jede 1×, dann jede 2× und so weiter. Jede fertige Runde gibt Goldteile für goldene Sachen im Laden. Einzel und Paar haben eigene Runden. Trainings mit Reflexion haken sich selbst ab.
-- **Übungen:** nach «Einzel» und «Paar» getrennt, mit Quelle. Setz 3 bis 5 in den Fokus.
+- **To-do:** alle Übungen zum Abhaken, in Runden: zuerst jede 1×, dann jede 2× und so weiter. Jede fertige Runde gibt Goldteile für goldene Sachen im Laden. Einzel und Paar haben eigene Runden. Trainings mit Reflexion haken sich selbst ab. Der Link bei jeder Übung springt zur Erklärung.
+- **Übungen:** nach «Einzel» und «Paar» getrennt, mit Erklärung, Schritten und Quelle. Setz 3 bis 5 in den Fokus.
 - **Ablauf:** planen (Puzzle, ein Vorsatz, Checkliste, Prognose), puzzeln mit Uhr und Etappen, dann reflektieren. Erst die Reflexion bringt Teilchen.
 - **Laden:** Hüte, Tiere, Tische, Orte, Extras und Farben. Antippen probiert an, erst «Kaufen» kostet Teilchen.
 - **Duo:** Eine Person fragt in der Stube an, die andere nimmt an. Danach seht ihr gegenseitig Trainings und Reflexionen. Paarübungen erscheinen bei beiden zur Reflexion.
