@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXERCISES, ITEMS, clock, daysUntil, exercise, itemKey, lapName, level, newSessionData, normalizeState, randomFind, rewardFor, todoBonus, wallet, weekKey, weekStreak, weeklyChallenges, type TrainingSession } from './logic'
+import { EXERCISES, ITEMS, addTick, claimStage, clock, daysUntil, exercise, goldOf, itemKey, lapName, level, newSessionData, normalizeState, randomFind, removeTick, rewardFor, stageDone, stageOf, todoBonus, todoRows, wallet, weekKey, weekStreak, weeklyChallenges, type TrainingSession } from './logic'
 
 const sess = (p: Partial<TrainingSession>, total = 50): TrainingSession => ({ id: 'x', profile_id: 'me', origin_id: null, status: 'done', exercise: 'pick', cheered_at: null, done_at: '2027-01-06T12:00:00', created_at: '', data: { ...newSessionData(exercise('pick')), reward: { parts: [], total } }, ...p })
 
@@ -35,6 +35,36 @@ describe('Teilchen', () => {
   })
   it('Stufen steigen bei 80 und 200', () => {
     expect([0, 79, 80, 199, 200].map((n) => level(n).level)).toEqual([1, 1, 2, 2, 3])
+  })
+})
+
+describe('To-do-Liste', () => {
+  const all = (p = normalizeState({}), duo = false) => todoRows(duo, p, []).reduce((a, r) => addTick(a, r.ex.id, `${r.ex.id}-${a.ticks.length}`, '2027-01-04'), p)
+  it('Stufe 1 braucht jede Übung einmal, Mehrfaches ersetzt keine ausgelassene', () => {
+    const rows = todoRows(false, normalizeState({}), [sess({ id: 'a' }), sess({ id: 'b' }), sess({ id: 'c', status: 'reflect', exercise: 'kette' })])
+    expect(rows.map((r) => r.ex.id)).not.toContain('frei')
+    expect(rows.find((r) => r.ex.id === 'pick')!.count).toBe(2)
+    expect(stageDone(rows, 1)).toBe(1)
+  })
+  it('fertige Stufe gibt genau einmal Goldteile, danach gilt Stufe 2 und Gold ist ausgebbar', () => {
+    let p = all()
+    expect(stageDone(todoRows(false, p, []), 1)).toBe(9)
+    p = claimStage(claimStage(p, false, 1), false, 1)
+    expect([stageOf(p, false), stageOf(p, true), goldOf(p)]).toEqual([2, 1, 3])
+    expect(stageDone(todoRows(false, p, []), 2)).toBe(0)
+    expect(stageDone(todoRows(false, all(p), []), 2)).toBe(9)
+    expect(goldOf({ ...p, owned: { 'hat:goldzauber': 0 } })).toBe(0)
+    expect(wallet({ ...p, bonus: {}, owned: { 'hat:goldzauber': 0 } }, [sess({}, 50)]).coins).toBe(50)
+  })
+  it('Paar: gemeinsames Training zählt einmal, Häkchen beider zählen, Einzel bleibt getrennt', () => {
+    const me = addTick(normalizeState({}), 'zonen', 't1', '2027-01-04'), you = addTick(addTick(normalizeState({}), 'zonen', 't2', '2027-01-04'), 'pick', 't3', '2027-01-04')
+    const mine = [sess({ id: 's1', exercise: 'probe60' })], theirs = [sess({ id: 's2', origin_id: 's1', exercise: 'probe60', profile_id: 'you' }), sess({ id: 's3', profile_id: 'you' })]
+    const n = (duo: boolean, id: string) => todoRows(duo, me, mine, you, theirs).find((r) => r.ex.id === id)!.count
+    expect([n(true, 'probe60'), n(true, 'zonen'), n(false, 'pick')]).toEqual([1, 2, 0])
+  })
+  it('Häkchen zurücknehmen nimmt auch die Teilchen zurück', () => {
+    const p = removeTick(addTick(normalizeState({}), 'pick', 't1', '2027-01-04'), 't1')
+    expect([p.ticks, p.bonus]).toEqual([[], {}])
   })
 })
 

@@ -97,9 +97,11 @@ const cache: Record<string, HTMLCanvasElement> = {};
 const bg = (name: string) => { const id = name in BG ? name : 'stube'; return cache[id] || (cache[id] = (() => { const c = document.createElement('canvas'); c.width = W; c.height = H; BG[id](c.getContext('2d')!); return c; })()); };
 
 // Hüte: Mitte x=17, Kopfkante y=9 relativ zur Figur
+const wizard = (c: string, band: string, star: string): Draw => (g, x, y) => { blob(g, x + 2, y - 18, 30, 29, pg([22, 0], [26, 5], [22, 9], [25, 25], [5, 25], [13, 7]), c, { pat: (_a, b) => b > 20 ? band : 0 }); blob(g, x - 3, y + 4, 41, 9, el(20, 4, 20, 4), c); [[13, -4], [20, 1], [19, -11]].forEach(([a, b]) => { R(g, x + a - 1, y + b, 3, 1, star); R(g, x + a, y + b - 1, 1, 3, star); }); };
 const HAT: Record<string, Draw> = {
   none() { },
-  zauber(g, x, y) { const c = '#5a49c8'; blob(g, x + 2, y - 18, 30, 29, pg([22, 0], [26, 5], [22, 9], [25, 25], [5, 25], [13, 7]), c, { pat: (_a, b) => b > 20 ? '#f2c14e' : 0 }); blob(g, x - 3, y + 4, 41, 9, el(20, 4, 20, 4), c); [[13, -4], [20, 1], [19, -11]].forEach(([a, b]) => { R(g, x + a - 1, y + b, 3, 1, '#ffe27a'); R(g, x + a, y + b - 1, 1, 3, '#ffe27a'); }); },
+  zauber: wizard('#5a49c8', '#f2c14e', '#ffe27a'),
+  goldzauber: wizard('#ffc93c', '#b0455a', '#fffdf0'),
   stroh(g, x, y) { const p: Pat = (a, b) => (a + b) % 3 == 0 ? '#d49a3c' : 0; blob(g, x + 5, y - 5, 25, 15, or(el(12, 9, 11, 9), rc(1, 9, 23, 6)), '#f0c05a', { pat: (a, b) => b > 9 && b < 13 ? '#d0473f' : p(a, b, '') }); blob(g, x - 4, y + 4, 43, 9, el(21, 4, 21, 4), '#f0c05a', { pat: p }); },
   muetze(g, x, y) { blob(g, x + 3, y - 4, 29, 16, or(el(14, 11, 13, 11)), '#d0473f', { pat: a => a % 5 == 0 ? '#a8323a' : 0 }); blob(g, x + 2, y + 5, 31, 7, rc(0, 0, 31, 7), '#f6efe0'); blob(g, x + 12, y - 10, 11, 10, el(5, 4.5, 4.6), '#f6efe0'); },
   blume(g, x, y) { ([['#ff8fab', 3, 4], ['#ffd45e', 10, 1], ['#ffffff', 17, 0], ['#b58cff', 24, 2], ['#ff8f4a', 29, 6]] as const).forEach(([c, a, b]) => { R(g, x + a - 2, y + b + 5, 9, 2, '#4f9a45'); blob(g, x + a - 2, y + b, 9, 9, or(el(4, 2, 2), el(2, 5, 2), el(6, 5, 2), el(4, 7, 2), el(4, 4, 2.4)), c); R(g, x + a + 1, y + b + 3, 2, 2, '#e08a2c'); }); },
@@ -144,6 +146,7 @@ const quad = (c: string, belly: string, ear: Part, tail: Part, snout: number): D
   R(g, x + 21, y + 8 + b, 2, 3, '#2a1433'); R(g, x + 27, y + 8 + b, 2, 3, '#2a1433'); R(g, x + 21, y + 8 + b, 1, 1, '#fff'); R(g, x + 27, y + 8 + b, 1, 1, '#fff'); R(g, x + (snout ? 31 : 24), y + 11 + b, 2, 2, '#4a2030');
 };
 const tri = (c: string, h = 8): Part => (g, x, y) => { blob(g, x + 16, y - h + 8, 7, h + 2, pg([0, h + 2], [2, 0], [7, h]), c); blob(g, x + 25, y - h + 8, 7, h + 2, pg([0, h], [5, 0], [7, h + 2]), c); };
+const dragon = (c: string, wing: string): Draw => (g, x, y, t) => { const w = Math.round(Math.sin(t * 6) * 3); blob(g, x - 4, y + 14, 14, 10, pg([0, 2], [14, 0], [13, 9]), c); blob(g, x - 2, y - 2 + w, 16, 16, pg([0, 2], [16, 10], [12, 16], [8, 11], [3, 13]), wing); quad(c, '#fff0a8', tri('#f2e2b0', 6), () => { }, 1)(g, x, y, t); [6, 10, 14].forEach(a => R(g, x + a, y + 9, 2, 2, wing)); if (t % 5 < .6) { R(g, x + 35, y + 11, 5, 3, '#ff8a3c'); R(g, x + 37, y + 10, 5, 2, '#ffd45e'); } };
 const PET: Record<string, Draw> = {
   none() { },
   katze: quad('#f0a04a', '#fff0d8', tri('#f0a04a'), (g, x, y, w) => blob(g, x - 3 + w, y + 2, 9, 16, or(rc(2, 3, 4, 13), el(3, 3, 3)), '#f0a04a'), 0),
@@ -151,7 +154,9 @@ const PET: Record<string, Draw> = {
   fuchs: quad('#e8703a', '#fff4e4', tri('#e8703a', 9), (g, x, y, w) => blob(g, x - 8, y + 6 + w, 17, 13, el(8, 6, 8, 5), '#e8703a', { pat: a => a < 5 ? '#fff4e4' : 0 }), 1),
   murmel: quad('#9a7a58', '#e6c894', (g, x, y) => { blob(g, x + 15, y + 2, 6, 6, el(2.5, 2.5, 2.6), '#7a5c40'); blob(g, x + 26, y + 2, 6, 6, el(2.5, 2.5, 2.6), '#7a5c40'); }, (g, x, y, w) => blob(g, x - 3, y + 14 + w, 10, 7, el(5, 3, 5, 3), '#6e5038'), 0),
   eule(g, x, y, t) { const b = Math.round(Math.sin(t * 2.4)); blob(g, x + 5, y + 1 + b, 24, 26, or(el(11.5, 14, 11, 11.5), pg([1, 0], [8, 5], [2, 10]), pg([22, 0], [15, 5], [21, 10])), '#8a6a9c', { pat: (a, d) => d > 14 && a > 5 && a < 18 ? ((a + d * 2) % 5 == 0 ? '#8a6a9c' : '#f0dfc8') : 0 }); for (const a of [8, 17]) { blob(g, x + a, y + 7 + b, 9, 9, el(4, 4, 4.3), '#fff6e0'); if ((t + 1) % 5 > .2) R(g, x + a + 3, y + 10 + b, 3, 3, '#2a1433'); } R(g, x + 15, y + 15 + b, 4, 3, '#f2a93c'); R(g, x + 11, y + 26, 4, 2, '#f2a93c'); R(g, x + 19, y + 26, 4, 2, '#f2a93c'); },
-  drache(g, x, y, t) { const c = '#4fbf7a', w = Math.round(Math.sin(t * 6) * 3); blob(g, x - 4, y + 14, 14, 10, pg([0, 2], [14, 0], [13, 9]), c); blob(g, x - 2, y - 2 + w, 16, 16, pg([0, 2], [16, 10], [12, 16], [8, 11], [3, 13]), '#f2a93c'); quad(c, '#fff0a8', tri('#f2e2b0', 6), () => { }, 1)(g, x, y, t); [6, 10, 14].forEach(a => R(g, x + a, y + 9, 2, 2, '#f2a93c')); if (t % 5 < .6) { R(g, x + 35, y + 11, 5, 3, '#ff8a3c'); R(g, x + 37, y + 10, 5, 2, '#ffd45e'); } }
+  goldkatze: quad('#ffc93c', '#fff6cc', tri('#ffc93c'), (g, x, y, w) => blob(g, x - 3 + w, y + 2, 9, 16, or(rc(2, 3, 4, 13), el(3, 3, 3)), '#ffc93c'), 0),
+  drache: dragon('#4fbf7a', '#f2a93c'),
+  golddrache: dragon('#ffc93c', '#e0524f'),
 };
 const TAB: Record<string, [string, string, ((g: G, x: number, y: number, f: F, t: number) => void)?]> = {
   holz: ['#c98648', '#7a4220'], stein: ['#a9a9b8', '#6b6a80', (g, x, y) => [[6, 4], [90, 9], [40, 18], [70, 3]].forEach(([a, b]) => R(g, x + a, y + b, 5, 1, '#83839a'))],
@@ -196,9 +201,11 @@ export function thumb(g: G, cat: Slot, id: string, col: string) {
   avatar(g, 5, cat == 'hat' ? 20 : 0, { color: col, [cat]: id }, 1, { still: true });
 }
 const IC: Record<string, (g: G) => void> = {
-  coin: g => { blob(g, 0, 0, 16, 16, no(or(rc(1, 4, 11, 11), el(6.5, 3.2, 2.9), el(12.5, 9, 2.9)), el(1, 9, 1.8)), '#ffc93c'); },
+  coin: g => { blob(g, 0, 0, 16, 16, no(or(rc(1, 4, 11, 11), el(6.5, 3.2, 2.9), el(12.5, 9, 2.9)), el(1, 9, 1.8)), '#4fa3e0'); },
   home: g => { blob(g, 2, 7, 12, 9, rc(0, 0, 12, 9), '#f6dca6'); blob(g, 0, 0, 16, 9, pg([8, 0], [16, 8], [0, 8]), '#d0473f'); R(g, 7, 10, 3, 5, '#7a4220'); },
+  list: g => { blob(g, 1, 1, 14, 14, rc(0, 0, 14, 14), '#f6efe0'); [3, 7, 11].forEach(y => { R(g, 4, y, 2, 2, '#2f9d4a'); R(g, 7, y, 5, 1, '#7a4220'); }); },
   train: g => { blob(g, 1, 1, 14, 14, el(7, 7, 6.9), '#f6efe0'); R(g, 7, 4, 2, 5, '#2a1433'); R(g, 8, 8, 4, 2, '#d0473f'); R(g, 6, 0, 4, 2, '#7a4220'); },
+  gold: g => { blob(g, 0, 0, 16, 16, no(or(rc(1, 4, 11, 11), el(6.5, 3.2, 2.9), el(12.5, 9, 2.9)), el(1, 9, 1.8)), '#ffb400', { out: '#7a3b00' }); R(g, 5, 6, 1, 5, '#ffffff'); R(g, 3, 8, 5, 1, '#ffffff'); R(g, 9, 11, 2, 2, '#fff6cc'); },
   book: g => { blob(g, 1, 1, 14, 14, rc(0, 0, 14, 14), '#4b64b8'); R(g, 4, 4, 8, 2, '#ffe27a'); R(g, 4, 8, 6, 1, '#cfd8ff'); R(g, 4, 10, 7, 1, '#cfd8ff'); }
 };
 export function icon(g: G, k: string) { g.clearRect(0, 0, 16, 16); if (k === 'shop') { g.save(); g.scale(.42, .5); g.translate(2, 19); HAT.zauber(g, 0, 0, 0); g.restore() } else IC[k]?.(g) }

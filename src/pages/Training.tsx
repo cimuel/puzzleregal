@@ -5,11 +5,11 @@ import { todayIso } from '../lib/time'
 import { useAsync } from '../hooks/useAsync'
 import { useMembers } from '../hooks/useMembers'
 import { TrainingProvider, useTraining } from '../training/useTraining'
-import { Coins, Icon, Scene, Thumb } from '../training/Pixel'
+import { Coins, Gold, Icon, Scene, Thumb } from '../training/Pixel'
 import {
-  CHALLENGE_COINS, CHECK_COINS, CHEER_COINS, DUO_CHEST, EXERCISES, FOCUS_COINS, ITEMS, MAX_FOCUS, PRED_COINS, SPM_ROUNDS, TODO_COINS, TODO_MAX_PER_DAY, VIDEO, WEEK_GOAL,
-  clock, dayKey, daysUntil, doneInWeek, elapsed, exercise, itemKey, lapName, level, newSessionData, owns, randomFind, rewardFor, todoBonus, wallet, weekKey, weeklyChallenges, weekStreak,
-  type Challenge, type Exercise, type Item, type Look, type PuzzleRef, type Reward, type SessionData, type Slot, type TrainingSession,
+  CHALLENGE_COINS, CHECK_COINS, CHEER_COINS, DUO_CHEST, EXERCISES, FOCUS_COINS, ITEMS, MAX_FOCUS, PRED_COINS, SPM_ROUNDS, STAGE_GOLD, TODO_COINS, TODO_MAX_PER_DAY, VIDEO, WEEK_GOAL,
+  addTick, claimStage, clock, dayKey, daysUntil, doneInWeek, elapsed, exercise, goldOf, itemKey, lapName, level, newSessionData, owns, randomFind, removeTick, rewardFor, stageDone, stageOf, todoBonus, todoRows, wallet, weekKey, weeklyChallenges, weekStreak,
+  type Challenge, type Exercise, type Item, type Look, type PuzzleRef, type Reward, type SessionData, type Slot, type TodoRow, type TrainingSession,
 } from '../training/logic'
 import '../training/training.css'
 
@@ -23,16 +23,24 @@ export function Training() {
 
 function Shell() {
   const t = useTraining()
+  const { pathname } = useLocation()
+  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   if (t.loading) return <p role="status" className="px p-10 text-center text-xl text-white">Die Puzzlestube wird aufgeschlossen …</p>
   if (t.missing) return (
     <Box><h2>Der Trainingsbereich ist noch nicht eingeschaltet</h2>
       <p>In der Datenbank fehlt die Ergänzung <b>0011_training.sql</b>. Eine Admin-Person führt sie einmal im Supabase SQL Editor aus, danach diese Seite neu laden.</p></Box>)
-  return (
+  return (<>
+    {t.me && (
+      <nav className="tr-tabs" aria-label="Training">
+        {([['', 'home', 'Stube'], ['/todo', 'list', 'To-do'], ['/uebungen', 'train', 'Übungen'], ['/laden', 'shop', 'Laden'], ['/tagebuch', 'book', 'Tagebuch']] as const).map(([to, ic, label]) => (
+          <NavLink key={to} to={`/training${to}`} end={!to} className={({ isActive }) => `tr-tab ${isActive ? 'active' : ''}`}><Icon name={ic} />{label}</NavLink>))}
+      </nav>)}
     <div className="tr-stack">
       {t.error && <div role="alert" className="tr-box tr-row"><span className="grow">{t.error}</span><button className="tr-x" aria-label="Meldung schliessen" onClick={t.clearError}>×</button></div>}
       {!t.me ? (t.error ? <button className="tr-btn" onClick={() => void t.reload()}>Nochmals laden</button> : <Onboarding />) : (
         <Routes>
           <Route index element={<Yard />} />
+          <Route path="todo" element={<TodoPage />} />
           <Route path="uebungen" element={<Exercises />} />
           <Route path="plan/:ex" element={<Plan />} />
           <Route path="lauf/:id" element={<Run />} />
@@ -41,13 +49,8 @@ function Shell() {
           <Route path="tagebuch" element={<Journal />} />
           <Route path="*" element={<Navigate to="/training" replace />} />
         </Routes>)}
-      {t.me && (
-        <nav className="tr-tabs" aria-label="Training">
-          {([['', 'home', 'Stube'], ['/uebungen', 'train', 'Übungen'], ['/laden', 'shop', 'Laden'], ['/tagebuch', 'book', 'Tagebuch']] as const).map(([to, ic, label]) => (
-            <NavLink key={to} to={`/training${to}`} end={!to} className={({ isActive }) => `tr-tab ${isActive ? 'active' : ''}`}><Icon name={ic} />{label}</NavLink>))}
-        </nav>)}
     </div>
-  )
+  </>)
 }
 
 const FREE_COLORS = ITEMS.filter((i) => i.slot === 'color' && i.price === 0)
@@ -73,7 +76,7 @@ function Onboarding() {
 /** Titel einer Seite mit Kontostand */
 function Head({ children }: { children: ReactNode }) {
   const t = useTraining()
-  return <div className="tr-row" style={{ justifyContent: 'space-between' }}><h1>{children}</h1><span className="tr-tag"><Coins n={wallet(t.me!.state, t.mine).coins} /></span></div>
+  return <div className="tr-row" style={{ justifyContent: 'space-between' }}><h1>{children}</h1><span className="tr-tag tr-purse"><Coins n={wallet(t.me!.state, t.mine).coins} /><Gold n={goldOf(t.me!.state)} /></span></div>
 }
 
 function Yard() {
@@ -92,13 +95,13 @@ function Yard() {
     <>
       <h1 className="sr-only">Training</h1>
       <div className="tr-frame">
-        <div className="tr-hud"><Coins n={w.coins} /><span>Stufe {lv.level}, {lv.title}</span><span style={{ marginLeft: 'auto' }}>{days > 1 ? `noch ${days} Tage bis zur SPM` : days === 1 ? 'Morgen ist SPM!' : days >= -1 ? 'Heute ist SPM!' : 'SPM 2027 geschafft'}</span></div>
+        <div className="tr-hud"><Coins n={w.coins} /><Gold n={goldOf(me.state)} /><span>Stufe {lv.level}, {lv.title}</span><span style={{ marginLeft: 'auto' }}>{days > 1 ? `noch ${days} Tage bis zur SPM` : days === 1 ? 'Morgen ist SPM!' : days >= -1 ? 'Heute ist SPM!' : 'SPM 2027 geschafft'}</span></div>
         <Scene label={`Dein Puzzlemensch${partnerName ? ` und der von ${partnerName}` : ''} am Puzzletisch`} me={me.state.look} you={t.partner?.state.look ?? null} pr={(mineN + theirN) / (t.partner ? WEEK_GOAL * 2 : WEEK_GOAL)} />
       </div>
       {open.length > 0 && <Box><h2>Weitermachen</h2><OpenList list={open} /></Box>}
       <Link to="/training/uebungen" className="tr-btn big">{open.length ? 'Weitere Übung planen' : 'Training starten'}</Link>
       <div className="tr-two">
-        <div className="tr-stack"><TodoBox partnerName={partnerName} /><Challenges /></div>
+        <div className="tr-stack"><TodoSummary /><Challenges /></div>
         <div className="tr-stack">
           <Box>
             <h2>Diese Woche</h2>
@@ -135,7 +138,7 @@ function Challenges() {
       return <li key={c.key} className="tr-row"><span className="grow"><b>{c.ex.name}</b><br />{c.text}</span>{s?.status === 'done' ? <span className="tr-tag">Geschafft</span> : s ? <span className="tr-tag">Geplant</span> : <Link className="tr-btn alt" to={`/training/plan/${c.ex.id}`} state={{ challenge: { key: c.key, puzzles: c.puzzles } }}>Annehmen</Link>}</li>
     })}</ul></Box>
 }
-const Progress = ({ label, n }: { label: string; n: number }) => <div><div className="tr-row" style={{ justifyContent: 'space-between' }}><span>{label}</span><span>{n} von {WEEK_GOAL}</span></div><div className="tr-bar"><i style={{ width: `${Math.min(1, n / WEEK_GOAL) * 100}%` }} /></div></div>
+const Progress = ({ label, n, of = WEEK_GOAL }: { label: string; n: number; of?: number }) => <div><div className="tr-row" style={{ justifyContent: 'space-between' }}><span>{label}</span><span>{n} von {of}</span></div><div className="tr-bar"><i style={{ width: `${Math.min(1, n / Math.max(1, of)) * 100}%` }} /></div></div>
 
 function OpenList({ list }: { list: TrainingSession[] }) {
   const t = useTraining()
@@ -151,9 +154,55 @@ function OpenList({ list }: { list: TrainingSession[] }) {
   )
 }
 
-function TodoBox({ partnerName }: { partnerName: string | null }) {
+function TodoSummary() {
+  const t = useTraining()
+  const me = t.me!.state
+  return (
+    <Box><h2>To-do-Liste</h2>
+      {[false, true].map((duo) => { const rows = todoRows(duo, me, t.mine, t.partner?.state, t.theirs), stage = stageOf(me, duo); return <Progress key={String(duo)} label={`${duo ? 'Paar' : 'Einzel'}: jede Übung ${stage}×`} n={stageDone(rows, stage)} of={rows.length} /> })}
+      <Link className="tr-btn alt" to="/training/todo">Liste öffnen und abhaken</Link></Box>)
+}
+
+function TodoPage() {
   const t = useTraining()
   const [duo, setDuo] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const me = t.me!.state
+  const stage = stageOf(me, duo), rows = todoRows(duo, me, t.mine, t.partner?.state, t.theirs), done = stageDone(rows, stage)
+  const change = async (fn: Parameters<typeof t.saveState>[0]) => { setBusy(true); await t.run(() => t.saveState(fn)); setBusy(false) }
+  const tick = (r: TodoRow, on: boolean) => void change((s) => on ? addTick(s, r.ex.id, crypto.randomUUID().slice(0, 8), dayKey(new Date())) : removeTick(s, r.own[r.own.length - 1].id))
+  return (
+    <>
+      <Head>To-do-Liste</Head>
+      <Box>
+        <div className="tr-seg"><button aria-pressed={!duo} onClick={() => setDuo(false)}>Einzel</button><button aria-pressed={duo} onClick={() => setDuo(true)}>Paar</button></div>
+        <h2>Runde {stage}: jede Übung {stage}×</h2>
+        <Progress label="Geschafft" n={done} of={rows.length} />
+        {done === rows.length
+          ? <button className="tr-btn big" disabled={busy} onClick={() => void change((s) => claimStage(s, duo, stage))}>Runde {stage} geschafft! Goldteile holen <Gold n={STAGE_GOLD} plus /></button>
+          : <div className="tr-row"><span>Belohnung:</span><Gold n={STAGE_GOLD} plus /><span>Danach kommt jede Übung {stage + 1}×.</span></div>}
+        <p className="tr-small">Trainings mit Reflexion haken sich selbst ab. Hast du ohne App geübt, tipp das Kästchen an.</p>
+        {duo && <p className="tr-small">{t.partner ? 'Diese Häkchen gehören euch beiden. Ein gemeinsames Training zählt einmal.' : 'Sobald ihr als Duo verbunden seid, zählen hier die Häkchen von euch beiden.'}</p>}
+      </Box>
+      <Box>
+        <ul className="tr-list">{rows.map((r) => {
+          const ok = r.count >= stage, fixed = r.count - r.own.length
+          return <li key={r.ex.id} className={`tr-todo ${ok ? 'done' : ''}`}>
+            <div><h3>{r.ex.name}</h3><p className="tr-small">{r.ex.short}</p></div>
+            <span className="tr-tag">{Math.min(r.count, stage)} von {stage}</span>
+            <div className="tr-boxes">{Array.from({ length: stage }, (_, i) => <label key={i} className="tr-check"><input type="checkbox" aria-label={`${r.ex.name}, ${i + 1}. Mal`} checked={i < r.count} disabled={busy || i < fixed || (i < r.count && r.count > stage)} onChange={(e) => tick(r, e.target.checked)} /></label>)}</div>
+            <Link className={`tr-btn ${ok ? 'alt' : ''}`} to={`/training/plan/${r.ex.id}`}>Trainieren</Link></li>
+        })}</ul>
+        <p className="tr-small">Von Hand abgehakt gibt es {TODO_COINS} Teilchen (höchstens {TODO_MAX_PER_DAY}-mal pro Tag), für ein Training mit Reflexion deutlich mehr.</p>
+      </Box>
+      <OwnTasks key={String(duo)} duo={duo} />
+    </>
+  )
+}
+
+/** Freie Notizen wie «Zwei 99er bereitlegen», zusätzlich zu den Übungen */
+function OwnTasks({ duo }: { duo: boolean }) {
+  const t = useTraining()
   const [text, setText] = useState('')
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -175,15 +224,13 @@ function TodoBox({ partnerName }: { partnerName: string | null }) {
         <button className="tr-x" aria-label={`«${x.text}» löschen`} onClick={() => void t.run(() => t.removeTodo(x.id))}>×</button></>)}
     </li>)
   return (
-    <Box>
-      <h2>To-do-Liste</h2>
-      <div className="tr-seg"><button aria-pressed={!duo} onClick={() => setDuo(false)}>Meine</button><button aria-pressed={duo} onClick={() => setDuo(true)}>Im Duo</button></div>
-      {duo && !partnerName && <p className="tr-small">Diese Liste sieht deine Duo-Person, sobald ihr verbunden seid.</p>}
+    <details className="tr-box"><summary className="tr-sum">Eigene Aufgaben{open.length ? ` (${open.length} offen)` : ''}</summary><div className="tr-stack">
+      <p className="tr-small">Was sonst noch ansteht und keine Übung ist.</p>
       <form className="tr-row" onSubmit={add}><input className="tr-in grow" aria-label="Neue Aufgabe" placeholder={duo ? 'z. B. Samstag Generalprobe' : 'z. B. Zwei 99er bereitlegen'} maxLength={200} value={text} onChange={(e) => setText(e.target.value)} /><button className="tr-btn" disabled={!text.trim()}>Hinzufügen</button></form>
-      {open.length ? <ul className="tr-list">{open.map(row)}</ul> : <p>{done.length ? 'Alles erledigt.' : 'Noch leer. Was willst du als Nächstes üben?'}</p>}
+      {open.length ? <ul className="tr-list">{open.map(row)}</ul> : <p>{done.length ? 'Alles erledigt.' : 'Noch leer.'}</p>}
       {done.length > 0 && <><button className="tr-btn alt" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{done.length} erledigt {showDone ? 'ausblenden' : 'anzeigen'}</button>{showDone && <ul className="tr-list">{done.slice(0, 50).map(row)}</ul>}</>}
       <p className="tr-small">{TODO_COINS} Teilchen pro erledigte Aufgabe, höchstens {TODO_MAX_PER_DAY} Aufgaben pro Tag.</p>
-    </Box>
+    </div></details>
   )
 }
 
@@ -507,14 +554,15 @@ function Shop() {
   const [slot, setSlot] = useState<Slot>('hat')
   const [tryOn, setTryOn] = useState<Partial<Look>>({})
   const [busy, setBusy] = useState(false)
-  const coins = wallet(st, t.mine).coins
+  const coins = wallet(st, t.mine).coins, gold = goldOf(st)
+  const lack = (i: Item) => i.gold ? i.gold - gold : i.price - coins
   const look = { ...st.look, ...tryOn }
   const cur = ITEMS.find((i) => i.slot === slot && i.id === look[slot])
   const has = cur ? owns(st, cur) : true, locked = !!cur?.need && !cur.need.ok(t.mine)
   const act = async (fn: () => Promise<void>) => { setBusy(true); if (await t.run(fn)) setTryOn((x) => { const n = { ...x }; delete n[slot]; return n }); setBusy(false) }
   const wear = (i: Item) => act(() => t.saveState((s) => ({ ...s, look: { ...s.look, [i.slot]: i.id } })))
   const buy = (i: Item) => act(() => t.saveState((s) => {
-    if (!owns(s, i) && wallet(s, t.mine).coins < i.price) throw new Error('Dafür reichen deine Teilchen nicht.')
+    if (!owns(s, i) && (i.gold ? goldOf(s) < i.gold : wallet(s, t.mine).coins < i.price)) throw new Error(`Dafür reichen deine ${i.gold ? 'Goldteile' : 'Teilchen'} nicht.`)
     return { ...s, owned: owns(s, i) ? s.owned : { ...s.owned, [itemKey(i)]: i.price }, look: { ...s.look, [i.slot]: i.id } }
   }))
   function choose(i: Item) { if (owns(st, i)) { setTryOn((x) => ({ ...x, [slot]: i.id })); if (st.look[slot] !== i.id) void wear(i) } else setTryOn((x) => ({ ...x, [slot]: i.id })) }
@@ -522,13 +570,13 @@ function Shop() {
     <>
       <Head>Laden</Head>
       <div className="tr-frame"><Scene label="Anprobe" me={look} pr={0.6} solo /></div>
-      {cur && !has && <Box><div className="tr-row"><span className="grow"><b>{cur.name}</b>, anprobiert<br /><span className="tr-small">{locked ? `Freischalten: ${cur.need!.text}` : coins < cur.price ? `Dir fehlen noch ${cur.price - coins} Teilchen.` : 'Steht dir gut.'}</span></span>
-        <button className="tr-btn" disabled={busy || locked || coins < cur.price} onClick={() => void buy(cur)}>Kaufen <Coins n={cur.price} /></button></div></Box>}
+      {cur && !has && <Box><div className="tr-row"><span className="grow"><b>{cur.name}</b>, anprobiert<br /><span className="tr-small">{locked ? `Freischalten: ${cur.need!.text}` : lack(cur) > 0 ? `Dir fehlen noch ${lack(cur)} ${cur.gold ? 'Goldteile. Die gibt es für fertige Runden der To-do-Liste.' : 'Teilchen.'}` : 'Steht dir gut.'}</span></span>
+        <button className="tr-btn" disabled={busy || locked || lack(cur) > 0} onClick={() => void buy(cur)}>Kaufen {cur.gold ? <Gold n={cur.gold} /> : <Coins n={cur.price} />}</button></div></Box>}
       <Box>
         <div className="tr-seg">{SLOTS.map(([k, n]) => <button key={k} aria-pressed={slot === k} onClick={() => setSlot(k)}>{n}</button>)}</div>
         <div className="tr-grid">{ITEMS.filter((i) => i.slot === slot).map((i) => <button key={i.id} className="tr-item" aria-pressed={look[slot] === i.id} onClick={() => choose(i)}>
           <Thumb slot={i.slot} id={i.id} color={look.color} />{i.name}
-          <span className="tr-small">{st.look[slot] === i.id ? 'In Gebrauch' : owns(st, i) ? 'Gehört dir' : i.need && !i.need.ok(t.mine) ? 'Noch verschlossen' : <Coins n={i.price} />}</span></button>)}</div>
+          <span className="tr-small">{st.look[slot] === i.id ? 'In Gebrauch' : owns(st, i) ? 'Gehört dir' : i.need && !i.need.ok(t.mine) ? 'Noch verschlossen' : i.gold ? <Gold n={i.gold} /> : <Coins n={i.price} />}</span></button>)}</div>
       </Box>
     </>
   )

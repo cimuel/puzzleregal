@@ -613,13 +613,23 @@ describe('Schwierigkeit sortieren (Rauchtest)', () => {
 
 describe('Training', () => {
   const look = { profile_id: 'me', partner_id: null, state: {} }
-  it('zeigt Stube mit To-do-Liste und Challenges aus dem Regal', async () => {
+  it('zeigt Stube mit Stand der To-do-Liste und Challenges aus dem Regal', async () => {
     mock.tables.training_players = { rows: [look] }
-    mock.tables.training_todos = { rows: [{ id: 't1', profile_id: 'me', is_duo: false, text: 'Zwei 99er bereitlegen', done_at: null, done_by: null, created_at: '' }] }
     mock.rpc.shelf_items = [{ puzzle_id: 'k', title: 'Mini Testpuzzle', brand: null, piece_count: 99, holder_id: 'me', attempts_count: 0, is_with_guest: false, is_reserved: false }]
     wrap('/training', '/training/*', <Training />)
-    expect(await screen.findByText('Zwei 99er bereitlegen')).toBeTruthy()
+    expect(await screen.findByText('Einzel: jede Übung 1×')).toBeTruthy()
     expect(await screen.findByText('Leg «Mini Testpuzzle» komplett mit Pick & Place.')).toBeTruthy()
+  })
+  it('To-do-Liste zeigt jede Übung zum Abhaken, abgeschlossene Trainings sind schon abgehakt', async () => {
+    mock.tables.training_players = { rows: [look] }
+    mock.tables.training_sessions = { rows: [{ id: 's', profile_id: 'me', origin_id: null, status: 'done', exercise: 'pick', data: {}, cheered_at: null, done_at: '2027-01-01T10:00:00Z', created_at: '2027-01-01T09:00:00Z' }] }
+    mock.tables.training_todos = { rows: [{ id: 't1', profile_id: 'me', is_duo: false, text: 'Zwei 99er bereitlegen', done_at: null, done_by: null, created_at: '' }] }
+    wrap('/training/todo', '/training/*', <Training />)
+    const box = (n: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: n })
+    expect(await screen.findByText('Runde 1: jede Übung 1×')).toBeTruthy()
+    expect([box('Pick & Place, 1. Mal').checked, box('Pick & Place, 1. Mal').disabled, box('Tempo-Kette, 1. Mal').checked]).toEqual([true, true, false])
+    expect(screen.getByText('1 von 9')).toBeTruthy()
+    expect(screen.getByText('Zwei 99er bereitlegen')).toBeTruthy()
   })
   it('trennt Einzel und Paar', async () => {
     mock.tables.training_players = { rows: [look] }
