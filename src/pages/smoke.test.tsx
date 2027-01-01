@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Rauchtest: Seiten mit nachgebildeten Daten rendern. Prüft Laufzeitfehler und Kernanzeigen, nicht das Aussehen.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -630,6 +630,17 @@ describe('Training', () => {
     expect([box('Pick & Place, 1. Mal').checked, box('Pick & Place, 1. Mal').disabled, box('Tempo-Kette, 1. Mal').checked]).toEqual([true, true, false])
     expect(screen.getByText('1 von 9')).toBeTruthy()
     expect(screen.getByText('Zwei 99er bereitlegen')).toBeTruthy()
+  })
+  it('To-do verlinkt genau auf die Erklärung der Übung, auch bei Paarübungen, und zurück', async () => {
+    mock.tables.training_players = { rows: [look] }
+    wrap('/training/todo', '/training/*', <Training />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Paar' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Erklärt unter Übungen: Zonen-Vertrag' }))
+    expect(document.activeElement?.id).toBe('uebung-zonen')
+    expect(within(document.activeElement as HTMLElement).getByText('Sortierschalen auf der eigenen Seite, Mitte frei')).toBeTruthy()
+    await userEvent.click(screen.getByRole('link', { name: 'Zurück zur To-do-Liste' }))
+    expect(screen.getByRole('checkbox', { name: 'Zonen-Vertrag, 1. Mal' })).toBeTruthy()
+    expect(document.activeElement?.id).toBe('uebung-zonen')
   })
   it('trennt Einzel und Paar', async () => {
     mock.tables.training_players = { rows: [look] }

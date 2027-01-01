@@ -24,7 +24,8 @@ export function Training() {
 function Shell() {
   const t = useTraining()
   const { pathname } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  // Sprungziele wie /uebungen/pick scrollen selbst, siehe useJump
+  useEffect(() => { if (!/^\/training\/(uebungen|todo)\/./.test(pathname)) window.scrollTo(0, 0) }, [pathname])
   if (t.loading) return <p role="status" className="px p-10 text-center text-xl text-white">Die Puzzlestube wird aufgeschlossen …</p>
   if (t.missing) return (
     <Box><h2>Der Trainingsbereich ist noch nicht eingeschaltet</h2>
@@ -32,7 +33,7 @@ function Shell() {
   return (<>
     {t.me && (
       <nav className="tr-tabs" aria-label="Training">
-        {([['', 'home', 'Stube'], ['/todo', 'list', 'To-do'], ['/uebungen', 'train', 'Übungen'], ['/laden', 'shop', 'Laden'], ['/tagebuch', 'book', 'Tagebuch']] as const).map(([to, ic, label]) => (
+        {([['', 'home', 'Stube'], ['/uebungen', 'train', 'Übungen'], ['/todo', 'list', 'To-do'], ['/laden', 'shop', 'Laden'], ['/tagebuch', 'book', 'Tagebuch']] as const).map(([to, ic, label]) => (
           <NavLink key={to} to={`/training${to}`} end={!to} className={({ isActive }) => `tr-tab ${isActive ? 'active' : ''}`}><Icon name={ic} />{label}</NavLink>))}
       </nav>)}
     <div className="tr-stack">
@@ -40,8 +41,8 @@ function Shell() {
       {!t.me ? (t.error ? <button className="tr-btn" onClick={() => void t.reload()}>Nochmals laden</button> : <Onboarding />) : (
         <Routes>
           <Route index element={<Yard />} />
-          <Route path="todo" element={<TodoPage />} />
-          <Route path="uebungen" element={<Exercises />} />
+          <Route path="todo/:ex?" element={<TodoPage />} />
+          <Route path="uebungen/:ex?" element={<Exercises />} />
           <Route path="plan/:ex" element={<Plan />} />
           <Route path="lauf/:id" element={<Run />} />
           <Route path="reflexion/:id" element={<Reflect />} />
@@ -163,9 +164,28 @@ function TodoSummary() {
       <Link className="tr-btn alt" to="/training/todo">Liste öffnen und abhaken</Link></Box>)
 }
 
+/** Springt zur Übung aus der Adresse (z. B. /uebungen/pick) und öffnet dafür «Einzel» oder «Paar». */
+function useJump() {
+  const { ex } = useParams()
+  const { key } = useLocation()
+  const target = EXERCISES.find((e) => e.id === ex)
+  const [duo, setDuo] = useState(!!target?.duo)
+  const goal = target?.id, goalDuo = target?.duo
+  useEffect(() => { if (goalDuo !== undefined) setDuo(goalDuo) }, [goalDuo, key])
+  useEffect(() => {
+    if (!goal || duo !== goalDuo) return
+    const el = document.getElementById(`uebung-${goal}`)
+    el?.scrollIntoView?.({ block: 'start' })
+    el?.focus({ preventScroll: true })
+    // Nur beim Ankommen springen, nicht beim Umschalten von Hand
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goal, key])
+  return { goal, duo, setDuo }
+}
+
 function TodoPage() {
   const t = useTraining()
-  const [duo, setDuo] = useState(false)
+  const { goal, duo, setDuo } = useJump()
   const [busy, setBusy] = useState(false)
   const me = t.me!.state
   const stage = stageOf(me, duo), rows = todoRows(duo, me, t.mine, t.partner?.state, t.theirs), done = stageDone(rows, stage)
@@ -181,14 +201,14 @@ function TodoPage() {
         {done === rows.length
           ? <button className="tr-btn big" disabled={busy} onClick={() => void change((s) => claimStage(s, duo, stage))}>Runde {stage} geschafft! Goldteile holen <Gold n={STAGE_GOLD} plus /></button>
           : <div className="tr-row"><span>Belohnung:</span><Gold n={STAGE_GOLD} plus /><span>Danach kommt jede Übung {stage + 1}×.</span></div>}
-        <p className="tr-small">Trainings mit Reflexion haken sich selbst ab. Hast du ohne App geübt, tipp das Kästchen an.</p>
+        <p className="tr-small">Trainings mit Reflexion haken sich selbst ab. Hast du ohne App geübt, tipp das Kästchen an. Wie eine Übung geht, steht unter <Link to="/training/uebungen">Übungen</Link>.</p>
         {duo && <p className="tr-small">{t.partner ? 'Diese Häkchen gehören euch beiden. Ein gemeinsames Training zählt einmal.' : 'Sobald ihr als Duo verbunden seid, zählen hier die Häkchen von euch beiden.'}</p>}
       </Box>
       <Box>
         <ul className="tr-list">{rows.map((r) => {
           const ok = r.count >= stage, fixed = r.count - r.own.length
-          return <li key={r.ex.id} className={`tr-todo ${ok ? 'done' : ''}`}>
-            <div><h3>{r.ex.name}</h3><p className="tr-small">{r.ex.short}</p></div>
+          return <li key={r.ex.id} id={`uebung-${r.ex.id}`} tabIndex={-1} className={`tr-todo tr-jump ${ok ? 'done' : ''} ${goal === r.ex.id ? 'goal' : ''}`}>
+            <div><h3>{r.ex.name}</h3><p className="tr-small">{r.ex.short}</p><Link className="tr-more" to={`/training/uebungen/${r.ex.id}`}>Erklärt unter Übungen: {r.ex.name}</Link></div>
             <span className="tr-tag">{Math.min(r.count, stage)} von {stage}</span>
             <div className="tr-boxes">{Array.from({ length: stage }, (_, i) => <label key={i} className="tr-check"><input type="checkbox" aria-label={`${r.ex.name}, ${i + 1}. Mal`} checked={i < r.count} disabled={busy || i < fixed || (i < r.count && r.count > stage)} onChange={(e) => tick(r, e.target.checked)} /></label>)}</div>
             <Link className={`tr-btn ${ok ? 'alt' : ''}`} to={`/training/plan/${r.ex.id}`}>Trainieren</Link></li>
@@ -262,7 +282,7 @@ function SourceLink({ ex }: { ex: Exercise }) {
 
 function Exercises() {
   const t = useTraining()
-  const [duo, setDuo] = useState(false)
+  const { goal, duo, setDuo } = useJump()
   const focus = t.me!.state.focus
   const toggle = (id: string) => void t.run(() => t.saveState((s) => ({ ...s, focus: s.focus.includes(id) ? s.focus.filter((x) => x !== id) : s.focus.length < MAX_FOCUS ? [...s.focus, id] : s.focus })))
   const list = EXERCISES.filter((e) => e.duo === duo).sort((a, b) => Number(focus.includes(b.id)) - Number(focus.includes(a.id)))
@@ -274,12 +294,14 @@ function Exercises() {
         {duo && <p className="tr-small">Amelias Video behandelt das Training allein. Die Paarübungen stammen aus anderen Quellen oder sind eigene Ideen, es steht jeweils dabei.</p>}</Box>
       <div className="tr-two">{list.map((e) => {
         const f = focus.includes(e.id), n = t.mine.filter((s) => s.exercise === e.id && s.status === 'done').length
-        return <Box key={e.id}>
+        return <section key={e.id} id={`uebung-${e.id}`} tabIndex={-1} aria-label={e.name} className={`tr-box tr-stack tr-jump ${goal === e.id ? 'goal' : ''}`}>
+          {goal === e.id && <Link className="tr-more" to={`/training/todo/${e.id}`}>Zurück zur To-do-Liste</Link>}
           <div className="tr-row" style={{ justifyContent: 'space-between' }}><h2>{e.name}</h2><span className="tr-tag"><Coins n={e.coins} plus /></span></div>
           <p><b>{e.short}</b><br />{e.why}</p>
+          {e.checks.length > 0 && <div><h3>So gehts</h3><ol className="tr-steps">{e.checks.map((c) => <li key={c}>{c}</li>)}</ol></div>}
           <p className="tr-small">{e.source.kind === 'own' && e.id === 'frei' ? 'Ohne Vorlage' : <>Quelle: <SourceLink ex={e} /></>}{n ? `, schon ${n}-mal gemacht` : ''}</p>
           <div className="tr-row"><Link className="tr-btn grow" to={`/training/plan/${e.id}`}>Planen</Link><button className="tr-btn alt" aria-pressed={f} disabled={!f && focus.length >= MAX_FOCUS} onClick={() => toggle(e.id)}>{f ? 'Aus dem Fokus' : 'In den Fokus'}</button></div>
-        </Box>
+        </section>
       })}</div>
     </>
   )
