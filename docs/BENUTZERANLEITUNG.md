@@ -34,6 +34,14 @@ Einen Versuch kannst du in der Liste beim Puzzle bearbeiten oder löschen.
 - **Gästeregal**: Puzzles, die gerade bei Gästen ohne Konto sind. Sie sind in der Zeit nicht ausleihbar.
 - **Mitteilungen** (Menü): Anfragen und Antworten. Die Zahl zeigt Ungelesenes.
 
+## Training (Einzel und Paar)
+- **Stube:** deine Figur, To-do-Liste (eigene und gemeinsame), Regal-Challenges der Woche, Duo verbinden.
+- **Übungen:** nach «Einzel» und «Paar» getrennt, mit Quelle. Setz 3 bis 5 in den Fokus.
+- **Ablauf:** planen (Puzzle, ein Vorsatz, Checkliste, Prognose), puzzeln mit Uhr und Etappen, dann reflektieren. Erst die Reflexion bringt Teilchen.
+- **Laden:** Hüte, Tiere, Tische, Orte, Extras und Farben. Antippen probiert an, erst «Kaufen» kostet Teilchen.
+- **Duo:** Eine Person fragt in der Stube an, die andere nimmt an. Danach seht ihr gegenseitig Trainings und Reflexionen. Paarübungen erscheinen bei beiden zur Reflexion.
+- **Zeit eintragen:** Mit dem Häkchen in der Reflexion landet die Zeit auch als normaler Versuch beim Puzzle und ist für alle Mitglieder sichtbar.
+
 ## Ranglisten und Meisterschaften
 - Auf jeder **Puzzle-Seite** steht die Rangliste (Einzel, Paar, Team), wahlweise nur offizielle Resultate.
 - **Meisterschaften**: importierte offizielle Ergebnislisten.

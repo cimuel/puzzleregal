@@ -20,7 +20,7 @@ def setup():
         conn.execute("drop schema if exists public cascade; create schema public;")
         conn.execute("drop schema if exists auth cascade; drop schema if exists storage cascade; drop schema if exists extensions cascade;")
         conn.execute("drop role if exists anon; drop role if exists authenticated;")
-        for f in ["00_stubs.sql", "../migrations/0001_schema.sql", "../migrations/0002_storage.sql", "../migrations/0003_phase3_kernfunktionen.sql", "../migrations/0004_phase4_ausleihe.sql", "../migrations/0005_gaesteregal.sql", "../migrations/0006_gaesteregal_gastausleihe.sql", "../migrations/0007_phase5_wettkampf.sql", "../migrations/0008_funktionsrechte.sql", "../migrations/0009_puzzle_loeschen.sql", "../migrations/0010_regal_schwierigkeit.sql"]:
+        for f in ["00_stubs.sql", "../migrations/0001_schema.sql", "../migrations/0002_storage.sql", "../migrations/0003_phase3_kernfunktionen.sql", "../migrations/0004_phase4_ausleihe.sql", "../migrations/0005_gaesteregal.sql", "../migrations/0006_gaesteregal_gastausleihe.sql", "../migrations/0007_phase5_wettkampf.sql", "../migrations/0008_funktionsrechte.sql", "../migrations/0009_puzzle_loeschen.sql", "../migrations/0010_regal_schwierigkeit.sql", "../migrations/0011_training.sql"]:
             run_file(conn, ROOT / f)
 
 class Ctx:
@@ -1286,6 +1286,80 @@ def regal_liefert_die_schwierigkeit_der_puzzles(c):
     c.as_(anna)
     rows = c.conn.execute("select title, difficulty from public.shelf_items(%s)", (anna,)).fetchall()
     assert dict(rows) == {"Leicht": 1, "Schwer": 5, "Ohne": None}, rows
+
+# ---------------- Training (Migration 0011) ----------------
+def duo(c, a, b, both=True):
+    c.sql("insert into public.training_players (profile_id, partner_id) values (%s,%s)", a, b)
+    c.sql("insert into public.training_players (profile_id, partner_id) values (%s,%s)", b, a if both else None)
+
+def session(c, uid, status="done", ex="pick"):
+    return c.sql("insert into public.training_sessions (profile_id, status, exercise, data) values (%s,%s,%s,'{\"refl\":{\"next\":\"x\"},\"pieces\":500}') returning id", uid, status, ex).fetchone()[0]
+
+def count(c, table):
+    return c.conn.execute(f"select count(*) from public.{table}").fetchone()[0]
+
+@test
+def training_sieht_nur_die_person_und_ihr_bestaetigtes_duo(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); cleo = c.user("Cleo", role="admin"); neu = c.user("Neu", status="pending")
+    duo(c, anna, bea); session(c, anna)
+    c.sql("insert into public.training_todos (profile_id, is_duo, text) values (%s,true,'gemeinsam'), (%s,false,'privat')", anna, anna)
+    c.as_(anna); assert (count(c, "training_sessions"), count(c, "training_todos"), count(c, "training_players")) == (1, 2, 2)
+    c.as_(bea); assert (count(c, "training_sessions"), count(c, "training_todos"), count(c, "training_players")) == (1, 1, 2)
+    for x in (cleo, neu):
+        c.as_(x); assert (count(c, "training_sessions"), count(c, "training_todos"), count(c, "training_players")) == (0, 0, 0)
+    c.as_(None, "anon"); raises(c, E.InsufficientPrivilege, "select * from public.training_sessions")
+
+@test
+def einseitige_duo_wahl_gibt_keinen_einblick(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); duo(c, anna, bea, both=False); session(c, anna); session(c, bea)
+    c.as_(anna); assert count(c, "training_sessions") == 1 and count(c, "training_players") == 1       # Anna hat Bea gewählt, sieht aber nichts von ihr
+    c.as_(bea); assert count(c, "training_sessions") == 1 and count(c, "training_players") == 2        # Bea sieht nur die Anfrage
+
+@test
+def training_schreiben_nur_eigenes(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); duo(c, anna, bea); sid = session(c, anna)
+    c.as_(bea)
+    assert c.conn.execute("update public.training_sessions set status='planned' where id=%s", (sid,)).rowcount == 0
+    assert c.conn.execute("delete from public.training_sessions where id=%s", (sid,)).rowcount == 0
+    assert c.conn.execute("update public.training_players set state='{}' where profile_id=%s", (anna,)).rowcount == 0
+    raises(c, E.InsufficientPrivilege, "insert into public.training_sessions (profile_id, exercise) values (%s,'pick')", anna)
+    raises(c, E.InsufficientPrivilege, "update public.training_sessions set cheered_at=now()")
+    raises(c, E.InsufficientPrivilege, "update public.training_sessions set profile_id=%s", bea)
+
+@test
+def gemeinsame_todos_duerfen_beide_abhaken_private_nicht(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); cleo = c.user("Cleo"); duo(c, anna, bea)
+    t = c.sql("insert into public.training_todos (profile_id, is_duo, text) values (%s,true,'g') returning id", anna).fetchone()[0]
+    p = c.sql("insert into public.training_todos (profile_id, is_duo, text) values (%s,false,'p') returning id", anna).fetchone()[0]
+    c.as_(bea)
+    assert c.conn.execute("update public.training_todos set done_at=now(), done_by=%s where id=%s", (bea, t)).rowcount == 1
+    raises(c, E.InsufficientPrivilege, "update public.training_todos set done_by=%s where id=%s", cleo, t)
+    assert c.conn.execute("update public.training_todos set done_at=now() where id=%s", (p,)).rowcount == 0
+    assert c.conn.execute("delete from public.training_todos where id=%s", (t,)).rowcount == 1
+
+@test
+def paartraining_teilen_einmal_ohne_fremde_reflexion(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); duo(c, anna, bea); sid = session(c, anna, "reflect", "probe60"); lauf = session(c, anna, "running")
+    c.as_(anna)
+    new = c.conn.execute("select public.training_share_session(%s)", (sid,)).fetchone()[0]; assert new
+    assert c.conn.execute("select public.training_share_session(%s)", (sid,)).fetchone()[0] is None      # kein Doppel
+    raises(c, E.RaiseException, "select public.training_share_session(%s)", lauf)
+    c.as_(bea)
+    st, data = c.conn.execute("select status, data from public.training_sessions where id=%s", (new,)).fetchone()
+    assert st == "reflect" and data == {"pieces": 500}, (st, data)
+    raises(c, E.RaiseException, "select public.training_share_session(%s)", new)                          # nicht zurückspielen
+    raises(c, E.InsufficientPrivilege, "select public.training_share_session(%s)", sid)
+
+@test
+def teilen_ohne_duo_macht_nichts_und_anfeuern_nur_im_duo(c):
+    anna = c.user("Anna"); bea = c.user("Bea"); cleo = c.user("Cleo"); duo(c, anna, bea, both=False); sid = session(c, anna)
+    c.as_(anna); assert c.conn.execute("select public.training_share_session(%s)", (sid,)).fetchone()[0] is None
+    c.as_(bea); raises(c, E.InsufficientPrivilege, "select public.training_cheer(%s)", sid)
+    c.sql("update public.training_players set partner_id=%s where profile_id=%s", anna, bea)
+    c.as_(bea); c.conn.execute("select public.training_cheer(%s)", (sid,))
+    c.as_(cleo); raises(c, E.InsufficientPrivilege, "select public.training_cheer(%s)", sid)
+    c.as_(anna); raises(c, E.InsufficientPrivilege, "select public.training_cheer(%s)", sid)              # nicht sich selbst
+    assert c.sql("select cheered_at is not null from public.training_sessions where id=%s", sid).fetchone()[0]
 
 if __name__ == "__main__":
     setup()

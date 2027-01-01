@@ -1,7 +1,7 @@
 {
   "name": "puzzleregal",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource/jersey-15": "^6.0.1",
     "@fontsource/source-sans-3": "^5.3.1",
     "@supabase/supabase-js": "^2.117.3",
     "react": "^19.3.0",

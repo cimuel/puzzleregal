@@ -37,6 +37,11 @@
 | Zuordnung | WJPC-Kürzel im Profil, sonst voller Name (nur bei genau einem Treffer), sonst von Hand | keine falschen Zuordnungen bei gleichen Namen |
 | Rangschätzung | `rank_estimates`: nur gleiches Puzzle, gleiche Wettkampfart, gleiche Teilezahl, im Zeitlimit | Resultate anderer Puzzles oder Formate sind nicht vergleichbar (Beispiel Fast Pi: 1:00:20 in Gruppe E, 1:46:43 im Final) |
 
+| Training: Sichtbarkeit | Duo gilt nur, wenn beide einander gewählt haben (`training_is_duo`) | Reflexionen sind persönlich |
+| Training: Teilchen | im Browser berechnet, in der Datenbank nicht geprüft | Es geht um nichts ausser der eigenen Figur; wer schummelt, betrügt nur sich |
+| Training: Daten | Inhalt als `jsonb`, Rechte über Spalten | Übungen und Checklisten ändern sich oft, ohne Migration |
+| Training: Grafik | eigene Pixel-Art, im Code gezeichnet (`src/training/art.ts`) | keine Bilddateien, keine fremden Rechte |
+
 ## Sicherheits-Korrektur in Migration 0005
 Seit Phase 2 war auf `copies` das Recht «aktualisieren» für die ganze Tabelle vergeben und nur `owner_id` per
 Spaltenverbot ausgenommen. Das Spaltenverbot wirkte nicht. Verhindert wurde ein Fremdzugriff trotzdem durch die
